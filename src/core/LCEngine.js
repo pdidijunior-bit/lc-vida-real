@@ -1,0 +1,191 @@
+import { Renderer } from './Renderer.js';
+import { Geometry } from './Geometry.js';
+import { MaterialLibrary } from './Material.js';
+import { Math3D } from './Math3D.js';
+
+export class LCEngine {
+  constructor(canvas, { maxPixelRatio = 1.5 } = {}) {
+    if (!canvas) throw new Error('Canvas #lc-canvas não encontrado.');
+    this.canvas = canvas;
+    this.gl = canvas.getContext('webgl', {
+      antialias: true,
+      alpha: false,
+      depth: true,
+      premultipliedAlpha: false
+    });
+    if (!this.gl) throw new Error('WebGL não está disponível neste navegador.');
+
+    this.renderer = new Renderer(this.gl);
+    this.geometry = new Geometry();
+    this.materials = new MaterialLibrary();
+    this.objects = [];
+    this.dynamicObjects = [];
+    this.debugLines = null;
+    this.systems = [];
+    this.camera = null;
+    this.running = false;
+    this.state = 'ready';
+    this.maxPixelRatio = maxPixelRatio;
+    this.lastTime = 0;
+    this._raf = 0;
+    this._vpMatrix = new Float32Array(16);
+    this._resize = () => this.resize();
+    this._contextLost = e => {
+      e.preventDefault();
+      this.stop();
+      this.state = 'context-lost';
+    };
+    this._contextRestored = () => {
+      this.renderer.invalidateBatches();
+      this.state = 'ready';
+      this.start();
+    };
+    window.addEventListener('resize', this._resize);
+    canvas.addEventListener('webglcontextlost', this._contextLost);
+    canvas.addEventListener('webglcontextrestored', this._contextRestored);
+    this.resize();
+  }
+
+  addObject(object) {
+    if (!object?.geometry || !object?.material) {
+      throw new TypeError('Objeto exige geometria e material.');
+    }
+    this.objects.push(object);
+    this.renderer.invalidateBatches();
+    return object;
+  }
+
+  addObjects(objects) {
+    for (const object of objects) this.addObject(object);
+  }
+
+  removeObject(object) {
+    const i = this.objects.indexOf(object);
+    if (i < 0) return false;
+    this.objects.splice(i, 1);
+    this.renderer.invalidateBatches();
+    return true;
+  }
+
+  addDynamicObject(object) {
+    if (!object?.geometry || !object?.material) {
+      throw new TypeError('Objeto dinâmico exige geometria e material.');
+    }
+    if (!this.dynamicObjects.includes(object)) {
+      this.dynamicObjects.push(object);
+    }
+    return object;
+  }
+
+  removeDynamicObject(object) {
+    const i = this.dynamicObjects.indexOf(object);
+    if (i < 0) return false;
+    this.dynamicObjects.splice(i, 1);
+    return true;
+  }
+
+  setDebugLines(lines) {
+    this.debugLines = lines && lines.length ? lines : null;
+  }
+
+  addSystem(system) {
+    if (system && !this.systems.includes(system)) this.systems.push(system);
+    return system;
+  }
+
+  setCamera(camera) {
+    this.camera = camera;
+  }
+
+  resize() {
+    const ratio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
+    const w = Math.max(1, Math.floor(this.canvas.clientWidth * ratio));
+    const h = Math.max(1, Math.floor(this.canvas.clientHeight * ratio));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.gl.viewport(0, 0, w, h);
+  }
+
+  update(dt, time) {
+    for (const system of this.systems) system.update?.(dt, time);
+    for (const object of this.objects) object.update?.(dt, time);
+  }
+
+  render(time = 0) {
+    this.resize();
+    const projection = Math3D.perspective(
+      (44 * Math.PI) / 180,
+      this.canvas.width / Math.max(1, this.canvas.height),
+      0.18,
+      4600
+    );
+    const view = this.camera?.viewMatrix() ?? Math3D.lookAt([0, 260, 420], [0, 0, 0]);
+    const camPos = this.camera?.position ?? [0, 260, 420];
+    this.renderer.render(
+      this.objects,
+      Math3D.multiplyInto(projection, view, this._vpMatrix),
+      time,
+      camPos,
+      this.dynamicObjects,
+      this.debugLines
+    );
+  }
+
+  renderFirstFrame() {
+    return new Promise((resolve, reject) =>
+      requestAnimationFrame(() => {
+        try {
+          this.render(0);
+          this.gl.finish();
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      })
+    );
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.state = 'running';
+    this._raf = requestAnimationFrame(t => this._frame(t));
+  }
+
+  stop() {
+    this.running = false;
+    this.state = 'stopped';
+    if (this._raf) cancelAnimationFrame(this._raf);
+  }
+
+  _frame(timestamp) {
+    if (!this.running) return;
+    const dt = this.lastTime ? Math.min((timestamp - this.lastTime) / 1000, 0.05) : 0;
+    this.lastTime = timestamp;
+    try {
+      this.update(dt, timestamp / 1000);
+      this.render(timestamp / 1000);
+    } catch (error) {
+      this.stop();
+      this.state = 'error';
+      console.error('[LC Engine] Falha durante atualização/renderização.', error);
+      throw error;
+    }
+    this._raf = requestAnimationFrame(t => this._frame(t));
+  }
+
+  dispose() {
+    this.stop();
+    window.removeEventListener('resize', this._resize);
+    this.canvas.removeEventListener('webglcontextlost', this._contextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this._contextRestored);
+    this.renderer.dispose();
+    this.objects.length = 0;
+    this.dynamicObjects.length = 0;
+    this.debugLines = null;
+    this.systems.length = 0;
+    this.state = 'disposed';
+  }
+}
