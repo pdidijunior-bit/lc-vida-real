@@ -1,0 +1,8 @@
+{
+  "name": "Luanda Capital",
+  "description": "Simulação urbana 3D em Talatona Vila Nobre no LC Engine com personagens articuladas CAIRO 3D (Kairo e Maya), personalização completa, física newtoniana e câmaras de 1ª e 3ª pessoa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

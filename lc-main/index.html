@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d131a">
+  <meta name="description" content="Simulação urbana 3D em Talatona Vila Nobre no LC Engine com personagens articuladas CAIRO 3D (Kairo e Maya), personalização completa, física newtoniana e câmaras de 1ª e 3ª pessoa.">
+  <meta property="og:title" content="Luanda Capital">
+  <meta property="og:description" content="Simulação urbana 3D em Talatona Vila Nobre no LC Engine com personagens articuladas CAIRO 3D e física newtoniana.">
+  <title>Luanda Capital</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <main id="game-container" aria-label="Jogo 3D Luanda Capital">
+    <canvas id="lc-canvas" aria-label="Cena 3D Talatona Vila Nobre"></canvas>
+
+    <header class="hud-brand">
+      <div class="brand">LUANDA CAPITAL</div>
+      <div class="subtitle">TALATONA VILA NOBRE · CAIRO 3D · LC ENGINE</div>
+    </header>
+
+    <!-- Left Vitals + Live Circular Minimap Cluster -->
+    <section id="hud-vitals-map" class="hud-vitals-map" aria-label="Estado do jogador e minimapa">
+      <button id="btn-minimap" class="minimap-shell" type="button" title="Abrir Mapa Completo de Talatona Vila Nobre (M)" aria-label="Abrir Mapa Completo">
+        <canvas id="hud-minimap" width="112" height="112"></canvas>
+        <span id="hud-minimap-coords" class="minimap-coords">0, 0 m</span>
+      </button>
+
+      <div class="vitals-rings" role="group" aria-label="Indicadores vitais do jogador">
+        <div class="vital-ring-card" data-vital="health" title="Saúde: 100%">
+          <svg class="vital-svg" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="vital-track" cx="22" cy="22" r="17"></circle>
+            <circle class="vital-progress vital-health" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="0"></circle>
+          </svg>
+          <span class="vital-value">100</span>
+          <span class="vital-label">Saúde</span>
+        </div>
+
+        <div class="vital-ring-card" data-vital="hunger" title="Fome / Nutrição: 88%">
+          <svg class="vital-svg" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="vital-track" cx="22" cy="22" r="17"></circle>
+            <circle class="vital-progress vital-hunger" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="12.818"></circle>
+          </svg>
+          <span class="vital-value">88</span>
+          <span class="vital-label">Fome</span>
+        </div>
+
+        <div class="vital-ring-card" data-vital="stamina" title="Energia / Stamina: 100%">
+          <svg class="vital-svg" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="vital-track" cx="22" cy="22" r="17"></circle>
+            <circle class="vital-progress vital-stamina" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="0"></circle>
+          </svg>
+          <span class="vital-value">100</span>
+          <span class="vital-label">Energia</span>
+        </div>
+
+        <div class="vital-ring-card" data-vital="stress" title="Stress: 14%">
+          <svg class="vital-svg" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="vital-track" cx="22" cy="22" r="17"></circle>
+            <circle class="vital-progress vital-stress" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="91.860"></circle>
+          </svg>
+          <span class="vital-value">14</span>
+          <span class="vital-label">Stress</span>
+        </div>
+
+        <div class="vital-ring-card" data-vital="intoxication" title="Intoxicação: 0% (Álcool 0% · Substâncias 0%)">
+          <svg class="vital-svg" viewBox="0 0 44 44" aria-hidden="true">
+            <circle class="vital-track" cx="22" cy="22" r="17"></circle>
+            <circle class="vital-progress vital-intoxication" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="106.814"></circle>
+          </svg>
+          <span class="vital-value">0</span>
+          <span class="vital-label">Intox.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimal Top-Right Actions (Studio + Settings Gear Only) -->
+    <div class="hud-top-actions" role="toolbar" aria-label="Estúdio de Personagem e Definições">
+      <button id="btn-character" class="hud-tool-btn" type="button" aria-expanded="false" aria-controls="hud-character-drawer" title="Abrir Estúdio CAIRO 3D (Kairo / Maya, pele e cabelo)">Estúdio CAIRO 3D</button>
+      <button id="btn-settings" class="hud-tool-btn hud-gear-btn" type="button" aria-expanded="false" aria-controls="hud-settings-drawer" title="Definições, controlos, câmara e mapa" aria-label="Abrir Definições">
+        <svg class="gear-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- CAIRO 3D Character Studio Drawer -->
+    <aside id="hud-character-drawer" class="char-drawer" aria-label="Estúdio de Personagem CAIRO 3D" hidden>
+      <div class="char-drawer-header">
+        <div>
+          <div class="char-drawer-title">Estúdio CAIRO 3D</div>
+          <div id="char-active-meta" class="char-drawer-meta">Kairo · 1,78 m</div>
+        </div>
+        <button id="btn-character-close" class="char-close-btn" type="button" aria-label="Fechar estúdio de personagem">×</button>
+      </div>
+
+      <section class="char-section">
+        <div class="char-section-label">Modelo</div>
+        <div id="char-gender-list" class="char-gender-grid" role="radiogroup" aria-label="Género da personagem"></div>
+      </section>
+
+      <section class="char-section">
+        <div class="char-section-label">Tom de Pele <span id="char-skin-label" class="char-section-value"></span></div>
+        <div id="char-skin-swatches" class="char-swatch-grid"></div>
+      </section>
+
+      <section class="char-section">
+        <div class="char-section-label">Cor do Cabelo <span id="char-haircolor-label" class="char-section-value"></span></div>
+        <div id="char-haircolor-swatches" class="char-swatch-grid"></div>
+      </section>
+
+      <section class="char-section">
+        <div class="char-section-label">Estilo de Cabelo <span id="char-hairstyle-label" class="char-section-value"></span></div>
+        <div id="char-hair-categories" class="char-cat-tabs" role="tablist"></div>
+        <div id="char-hair-styles" class="char-style-grid"></div>
+      </section>
+    </aside>
+
+    <!-- Tabbed Settings Drawer -->
+    <aside id="hud-settings-drawer" class="settings-drawer" aria-label="Definições e Diagnósticos" hidden>
+      <div class="char-drawer-header">
+        <div>
+          <div class="char-drawer-title">Definições</div>
+          <div class="char-drawer-meta">Talatona Vila Nobre · LC Engine</div>
+        </div>
+        <button id="btn-settings-close" class="char-close-btn" type="button" aria-label="Fechar definições">×</button>
+      </div>
+
+      <div id="settings-tabs" class="settings-tabs" role="tablist" aria-label="Categorias de definições">
+        <button class="settings-tab active" type="button" role="tab" aria-selected="true" data-settings-tab="gameplay">Gameplay</button>
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-settings-tab="controls">Controlos</button>
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-settings-tab="camera">Câmara</button>
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-settings-tab="character">Personagem</button>
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-settings-tab="diagnostics">Diagnósticos</button>
+        <button class="settings-tab" type="button" role="tab" aria-selected="false" data-settings-tab="graphics">Gráficos</button>
+      </div>
+
+      <div class="settings-body">
+        <section class="settings-panel active" data-settings-panel="gameplay">
+          <div class="settings-row-grid">
+            <button id="btn-open-map" class="settings-action-btn" type="button">Abrir Mapa Completo (M)</button>
+            <button id="btn-pointer-lock" class="settings-action-btn desktop-only" type="button" aria-pressed="false">Capturar Cursor</button>
+            <button id="btn-debug" class="settings-action-btn" type="button" aria-pressed="false">Depuração Física (P / F3)</button>
+            <button id="btn-scale-grid" class="settings-action-btn" type="button" aria-pressed="false">Grelha de Escala (G)</button>
+          </div>
+          <div id="settings-vitals-summary" class="settings-info-box"></div>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="controls" hidden>
+          <div class="settings-keylist">
+            <div><span>Mover</span><strong>WASD / Setas / Joystick</strong></div>
+            <div><span>Correr / Sprint</span><strong>Shift / Botão Correr</strong></div>
+            <div><span>Saltar</span><strong>Espaço / Botão Saltar</strong></div>
+            <div><span>Rodar câmara</span><strong>Arrastar Rato / Toque</strong></div>
+            <div><span>Zoom 3ª pessoa</span><strong>Roda do Rato</strong></div>
+            <div><span>3ª / 1ª Pessoa</span><strong>Tecla V</strong></div>
+            <div><span>Mapa Completo</span><strong>Tecla M / Minimapa</strong></div>
+            <div><span>Depuração Física</span><strong>P ou F3</strong></div>
+            <div><span>Grelha de Escala</span><strong>Tecla G</strong></div>
+          </div>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="camera" hidden>
+          <div class="settings-control">
+            <div class="settings-control-head">
+              <span>Modo de Câmara</span>
+              <strong id="settings-cam-mode-label">3ª Pessoa</strong>
+            </div>
+            <button id="btn-settings-camera" class="settings-action-btn" type="button">Alternar 3ª / 1ª Pessoa (V)</button>
+          </div>
+          <div class="settings-control">
+            <div class="settings-control-head">
+              <label for="range-cam-distance">Distância 3ª Pessoa</label>
+              <strong id="range-cam-distance-val">4.5 m</strong>
+            </div>
+            <input id="range-cam-distance" class="settings-range" type="range" min="2.4" max="12.0" step="0.1" value="4.5">
+          </div>
+          <div class="settings-control">
+            <div class="settings-control-head">
+              <label for="range-cam-sensitivity">Sensibilidade da Câmara</label>
+              <strong id="range-cam-sensitivity-val">1.00×</strong>
+            </div>
+            <input id="range-cam-sensitivity" class="settings-range" type="range" min="0.4" max="2.0" step="0.05" value="1.0">
+          </div>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="character" hidden>
+          <div id="settings-char-summary" class="settings-info-box"></div>
+          <button id="btn-open-studio" class="settings-action-btn settings-action-primary" type="button">Personalizar no Estúdio CAIRO 3D</button>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="diagnostics" hidden>
+          <pre id="settings-telemetry" class="settings-telemetry">A recolher métricas…</pre>
+        </section>
+
+        <section class="settings-panel" data-settings-panel="graphics" hidden>
+          <div class="settings-info-box">
+            <div><strong>Motor:</strong> LC ENGINE WebGL 1.0 Nativo</div>
+            <div><strong>Fidelidade Visual:</strong> 100% Qualidade Original Preservada</div>
+            <div><strong>Otimização:</strong> LC ULTRA BOOST (Culling espacial + Zero-Alloc)</div>
+            <div><strong>Iluminação:</strong> Modo Diurno Permanente Ativo</div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Full Interactive World Map Modal -->
+    <div id="world-map-modal" class="world-map-modal" role="dialog" aria-modal="true" aria-label="Mapa Completo de Talatona Vila Nobre" hidden>
+      <div class="world-map-dialog">
+        <div class="world-map-header">
+          <div>
+            <div class="char-drawer-title">Mapa Urbano · Talatona Vila Nobre</div>
+            <div id="world-map-coords" class="char-drawer-meta">Jogador: 0.0, 0.0 m</div>
+          </div>
+          <div class="world-map-tools">
+            <button id="btn-map-zoom-in" class="hud-tool-btn" type="button" title="Aproximar">+</button>
+            <button id="btn-map-zoom-out" class="hud-tool-btn" type="button" title="Afastar">−</button>
+            <button id="btn-map-center" class="hud-tool-btn" type="button">Centrar Jogador</button>
+            <button id="btn-map-reset" class="hud-tool-btn" type="button">Ver Tudo</button>
+            <button id="btn-map-close" class="char-close-btn" type="button" aria-label="Fechar mapa">×</button>
+          </div>
+        </div>
+        <div class="world-map-body">
+          <div class="world-map-canvas-wrap">
+            <canvas id="world-map-canvas" width="760" height="440"></canvas>
+            <div class="world-map-legend">
+              <span><i style="background:#fde68a"></i> Jogador</span>
+              <span><i style="background:#f59e0b"></i> Administração</span>
+              <span><i style="background:#3b82f6"></i> Polícia</span>
+              <span><i style="background:#ef4444"></i> Hospital</span>
+              <span><i style="background:#10b981"></i> Clínicas</span>
+              <span><i style="background:#f97316"></i> Supermercados</span>
+              <span><i style="background:#06b6d4"></i> Lojas</span>
+              <span><i style="background:#ec4899"></i> Lazer</span>
+            </div>
+          </div>
+          <aside class="world-map-sidebar">
+            <div class="char-section-label">Organizações e Locais (<span id="world-map-count">0</span>)</div>
+            <div id="world-map-directory" class="world-map-directory"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <pre id="physics-debug-panel" class="physics-debug-panel" hidden></pre>
+
+    <div id="hud-joystick" class="hud-joystick" role="application" aria-label="Joystick de movimento">
+      <div class="hud-joystick-ring"></div>
+      <div id="hud-joystick-thumb" class="hud-joystick-thumb"></div>
+    </div>
+
+    <div class="hud-actions" role="group" aria-label="Ações da personagem">
+      <button id="btn-camera" class="action-btn action-btn-secondary" type="button" aria-label="Alternar câmara (3ª Pessoa)">
+        <span class="action-kicker">CÂMARA</span>
+        <span id="hud-camera-label" class="action-value">3ª Pessoa</span>
+      </button>
+      <button id="btn-sprint" class="action-btn action-btn-secondary" type="button" aria-pressed="false">
+        <span class="action-kicker">CORRER</span>
+      </button>
+      <button id="btn-jump" class="action-btn action-btn-primary" type="button">
+        <span class="action-kicker">SALTAR</span>
+      </button>
+    </div>
+
+    <div id="engine-status" class="status" role="status">LC ENGINE · A INICIAR…</div>
+
+    <div id="loading" class="overlay">
+      <div class="overlay-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <div data-loading-message>A preparar o condomínio…</div>
+        <div id="engine-error" class="error" role="alert" hidden></div>
+        <button id="retry-button" type="button" hidden>Tentar novamente</button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
