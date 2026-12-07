@@ -191,6 +191,14 @@ export class CairoLCEngineAdapter {
     m[15] = 1;
   }
 
+  updateTransformMatrix(mat4) {
+    if (!mat4 || mat4.length < 16) return;
+    this.modelMatrix.set(mat4);
+    this._footPos[0] = mat4[12];
+    this._footPos[1] = mat4[13];
+    this._footPos[2] = mat4[14];
+  }
+
   updateSkinning() {
     const rig = this.rig;
     if (!rig) return;

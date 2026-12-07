@@ -104,4 +104,68 @@ test('HUD markup keeps clean top bar, 5 SVG rings, settings drawer, and map moda
   assert.match(topBarMatch[0], /id="btn-settings"/);
   assert.doesNotMatch(topBarMatch[0], /id="btn-debug"/);
   assert.doesNotMatch(topBarMatch[0], /id="btn-help"/);
+  assert.doesNotMatch(topBarMatch[0], /id="btn-inventory"/);
+
+  // Contextual Driving HUD, Quick Pockets, and Physical Trunk Cargo Panel markup
+  assert.match(html, /id="vehicle-hud"/);
+  assert.match(html, /id="veh-speed-value"/);
+  assert.match(html, /id="veh-rpm-value"/);
+  assert.match(html, /id="hud-quick-pockets"/);
+  assert.match(html, /id="btn-inventory"/);
+  assert.match(html, /id="inventory-modal"/);
+  assert.match(html, /id="trunk-cargo-panel"/);
 });
+
+test('Startup ES module graph has zero missing imports and shares Materials cache per engine', async () => {
+  const path = await import('node:path');
+  const files = ['server.js'];
+  const walk = dir => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.js') || ent.name.endsWith('.mjs')) files.push(full);
+    }
+  };
+  walk('src');
+
+  const missing = [];
+  const importRe = /import\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+  for (const file of files) {
+    const code = fs.readFileSync(file, 'utf8');
+    let m;
+    while ((m = importRe.exec(code)) !== null) {
+      const target = path.resolve(path.dirname(file), m[1]);
+      if (!fs.existsSync(target)) {
+        missing.push(`${file} -> ${m[1]}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, [], `Broken module imports found: ${missing.join(', ')}`);
+
+  // Verify browser entry dependencies load cleanly via ESM
+  const [invMod, vehMod, sessMod, hudMod, inpMod, matMod, libMod] = await Promise.all([
+    import('../systems/ui/InventoryHUD.js'),
+    import('../systems/ui/VehicleHUD.js'),
+    import('../systems/inventory/ClientGameSession.js'),
+    import('../systems/ui/GameHUD.js'),
+    import('../systems/input/InputManager.js'),
+    import('../core/materials/Materials.js'),
+    import('../core/Material.js')
+  ]);
+  assert.equal(typeof invMod.InventoryHUD, 'function');
+  assert.equal(typeof vehMod.VehicleHUD, 'function');
+  assert.equal(typeof sessMod.ClientGameSession, 'function');
+  assert.equal(typeof hudMod.GameHUD, 'function');
+  assert.equal(typeof inpMod.InputManager, 'function');
+
+  // Verify Materials deduplicates Textures per engine
+  const fakeEngine = {
+    gl: { getExtension: () => null, getParameter: () => 1 },
+    materials: new libMod.MaterialLibrary()
+  };
+  const m1 = new matMod.Materials(fakeEngine);
+  const m2 = new matMod.Materials(fakeEngine);
+  assert.equal(m1, m2);
+});
+
+

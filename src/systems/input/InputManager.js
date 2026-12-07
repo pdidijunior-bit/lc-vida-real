@@ -8,7 +8,18 @@ export const DEFAULT_KEY_MAP = Object.freeze({
   toggleCamera: ['v'],
   toggleDebug: ['f3', 'p'],
   toggleScaleGrid: ['g'],
-  toggleMap: ['m']
+  toggleMap: ['m'],
+  interact: ['e', 'f'],
+  doorsInteract: ['r'],
+  horn: ['h'],
+  lights: ['l'],
+  highBeam: ['k'],
+  leftSignal: ['['],
+  rightSignal: [']'],
+  hazard: ['x'],
+  ignition: ['i'],
+  diffLock: ['u'],
+  toggleInventory: ['b']
 });
 
 export class InputManager {
@@ -27,9 +38,21 @@ export class InputManager {
     this._pendingToggleDebug = false;
     this._pendingToggleScaleGrid = false;
     this._pendingToggleMap = false;
+    this._pendingInteract = false;
+    this._pendingDoorsInteract = false;
+    this._pendingLights = false;
+    this._pendingHighBeam = false;
+    this._pendingLeftSignal = false;
+    this._pendingRightSignal = false;
+    this._pendingHazard = false;
+    this._pendingIgnition = false;
+    this._pendingDiffLock = false;
+    this._pendingToggleInventory = false;
+    this._pendingCanvasTap = null;
 
     this._cameraPointerId = null;
     this._lastPointer = [0, 0];
+    this._pointerStart = [0, 0, 0];
     this.pointerLocked = false;
     this.touchLookSensitivity = options.touchLookSensitivity ?? 1.25;
 
@@ -56,7 +79,8 @@ export class InputManager {
         this._matches(key, this.keyMap.backward) ||
         this._matches(key, this.keyMap.left) ||
         this._matches(key, this.keyMap.right) ||
-        this._matches(key, this.keyMap.sprint)
+        this._matches(key, this.keyMap.sprint) ||
+        this._matches(key, this.keyMap.horn)
       ) {
         this.keys.add(key);
         return;
@@ -71,6 +95,26 @@ export class InputManager {
         this._pendingToggleScaleGrid = true;
       } else if (this._matches(key, this.keyMap.toggleMap)) {
         this._pendingToggleMap = true;
+      } else if (this._matches(key, this.keyMap.interact)) {
+        this._pendingInteract = true;
+      } else if (this._matches(key, this.keyMap.doorsInteract)) {
+        this._pendingDoorsInteract = true;
+      } else if (this._matches(key, this.keyMap.lights)) {
+        this._pendingLights = true;
+      } else if (this._matches(key, this.keyMap.highBeam)) {
+        this._pendingHighBeam = true;
+      } else if (this._matches(key, this.keyMap.leftSignal)) {
+        this._pendingLeftSignal = true;
+      } else if (this._matches(key, this.keyMap.rightSignal)) {
+        this._pendingRightSignal = true;
+      } else if (this._matches(key, this.keyMap.hazard)) {
+        this._pendingHazard = true;
+      } else if (this._matches(key, this.keyMap.ignition)) {
+        this._pendingIgnition = true;
+      } else if (this._matches(key, this.keyMap.diffLock)) {
+        this._pendingDiffLock = true;
+      } else if (this._matches(key, this.keyMap.toggleInventory)) {
+        this._pendingToggleInventory = true;
       }
     };
 
@@ -88,10 +132,14 @@ export class InputManager {
 
     this._onPointerDown = e => {
       if (e.target !== this.canvas) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (this._cameraPointerId !== null) return;
       this._cameraPointerId = e.pointerId;
       this._lastPointer[0] = e.clientX;
       this._lastPointer[1] = e.clientY;
+      this._pointerStart[0] = e.clientX;
+      this._pointerStart[1] = e.clientY;
+      this._pointerStart[2] = performance.now();
       this.canvas.setPointerCapture?.(e.pointerId);
     };
 
@@ -114,6 +162,13 @@ export class InputManager {
     this._onPointerUp = e => {
       if (e.pointerId === this._cameraPointerId) {
         this._cameraPointerId = null;
+        if (e.type === 'pointerup' && !this.pointerLocked) {
+          const moved = Math.hypot(e.clientX - this._pointerStart[0], e.clientY - this._pointerStart[1]);
+          const elapsed = performance.now() - this._pointerStart[2];
+          if (moved < 6 && elapsed < 320) {
+            this._pendingCanvasTap = { clientX: e.clientX, clientY: e.clientY };
+          }
+        }
       }
     };
 
@@ -169,6 +224,14 @@ export class InputManager {
     this._pendingToggleMap = true;
   }
 
+  requestInteract() {
+    this._pendingInteract = true;
+  }
+
+  requestDoorsInteract() {
+    this._pendingDoorsInteract = true;
+  }
+
   requestPointerLock() {
     if (!this.canvas?.requestPointerLock) return false;
     try {
@@ -211,13 +274,25 @@ export class InputManager {
       moveY,
       jump: this._anyKeyDown(this.keyMap.jump) || this._virtualJump,
       sprint: this._anyKeyDown(this.keyMap.sprint) || this._virtualSprintHold || this._virtualSprintToggle,
+      horn: this._anyKeyDown(this.keyMap.horn),
       cameraX: this._cameraDelta[0],
       cameraY: this._cameraDelta[1],
       zoomDelta: this._zoomDelta,
       changeCamera: this._pendingToggleCamera,
       toggleDebug: this._pendingToggleDebug,
       toggleScaleGrid: this._pendingToggleScaleGrid,
-      toggleMap: this._pendingToggleMap
+      toggleMap: this._pendingToggleMap,
+      interact: this._pendingInteract,
+      doorsInteract: this._pendingDoorsInteract,
+      toggleLights: this._pendingLights,
+      toggleHighBeam: this._pendingHighBeam,
+      toggleLeftSignal: this._pendingLeftSignal,
+      toggleRightSignal: this._pendingRightSignal,
+      toggleHazard: this._pendingHazard,
+      toggleIgnition: this._pendingIgnition,
+      toggleDiffLock: this._pendingDiffLock,
+      toggleInventory: this._pendingToggleInventory,
+      canvasTap: this._pendingCanvasTap
     };
 
     this._cameraDelta[0] = 0;
@@ -227,6 +302,17 @@ export class InputManager {
     this._pendingToggleDebug = false;
     this._pendingToggleScaleGrid = false;
     this._pendingToggleMap = false;
+    this._pendingInteract = false;
+    this._pendingDoorsInteract = false;
+    this._pendingLights = false;
+    this._pendingHighBeam = false;
+    this._pendingLeftSignal = false;
+    this._pendingRightSignal = false;
+    this._pendingHazard = false;
+    this._pendingIgnition = false;
+    this._pendingDiffLock = false;
+    this._pendingToggleInventory = false;
+    this._pendingCanvasTap = null;
 
     return command;
   }

@@ -33,6 +33,9 @@ import { CameraCharacterAdapter } from '../../integration/cameraCharacterAdapter
 import { CustomizationAdapter } from '../../integration/customizationAdapter.js';
 import { CharacterController } from '../../systems/movement/CharacterController.js';
 import { UltraBoost } from '../../systems/boost/UltraBoost.js';
+import { VehicleManager } from '../../lc-vehicles/core/VehicleManager.js';
+import { VehicleEffectsManager } from '../../lc-vehicles/environment/VehicleEffectsManager.js';
+import { VehicleAudioEngine } from '../../lc-vehicles/audio/VehicleAudioEngine.js';
 
 export class TalatonaVilaNobre {
   static current = null;
@@ -57,8 +60,12 @@ export class TalatonaVilaNobre {
     this.playerController = null;
     this.cameraAdapter = null;
     this.customization = null;
+    this.vehicleEffects = null;
+    this.vehicleAudio = null;
+    this.vehicleManager = null;
     this.collidersSummary = { staticCount: 0, walkableCount: 0 };
     this.spawnPoint = Object.freeze({ position: [-281.2, 0.14, -205.0], yaw: -2.72 });
+    this.vehicleSpawnPoint = Object.freeze({ position: [-287.2, 0.0, -205.0], yaw: Math.PI });
     this.exclusionFix = new RoadVegetationFix();
     this.scaleGrid = new ScaleGridOverlay(engine, this.palette);
     this.scaleAudit = null;
@@ -206,9 +213,41 @@ export class TalatonaVilaNobre {
       });
 
       this.physicsWorld.addController(this.playerController);
+
+      // 9. LC-VEHICLES: Toyota Land Cruiser 200 V8 VX-R parked beside spawn (non-blocking optional guard)
+      this.vehicleStartupError = null;
+      try {
+        try {
+          this.vehicleAudio = new VehicleAudioEngine();
+        } catch (audioErr) {
+          console.warn('[LC-VEHICLES] Áudio do veículo desativado no arranque:', audioErr);
+          this.vehicleAudio = null;
+        }
+        this.vehicleEffects = new VehicleEffectsManager(this.engine);
+        this.vehicleManager = new VehicleManager(this.engine, {
+          collisionSystem: this.collisionSystem,
+          physicsWorld: this.physicsWorld,
+          playerController: this.playerController,
+          effects: this.vehicleEffects,
+          audioEngine: this.vehicleAudio
+        });
+        this.vehicleManager.spawnVehicle('land_cruiser_200', {
+          spawnPosition: this.vehicleSpawnPoint.position,
+          spawnYaw: this.vehicleSpawnPoint.yaw
+        });
+      } catch (vehicleErr) {
+        this.vehicleStartupError = vehicleErr;
+        console.error('[LC-VEHICLES] Falha ao iniciar sistema de veículos; a continuar no condomínio:', vehicleErr);
+        this.vehicleManager?.dispose?.();
+        this.vehicleManager = null;
+        this.vehicleEffects = null;
+        this.vehicleAudio = null;
+      }
+
       this.physicsWorld.step(this.physicsWorld.fixedDt);
       this.playerController.updateVisualInterpolation(1);
       this.playerRig.updateSkinning();
+      this.vehicleManager?.updateFrame(0);
 
       this.scaleAudit = ScaleAudit.run(this);
       this.traffic.update(0);
@@ -243,7 +282,8 @@ export class TalatonaVilaNobre {
       totalVillas: this.allLots.length,
       signage: this.signage.getSummary(),
       colliders: { ...this.collidersSummary },
-      physics: { ...this.physicsWorld.stats }
+      physics: { ...this.physicsWorld.stats },
+      vehicles: this.vehicleManager?.getDiagnostics() ?? null
     };
   }
 
@@ -251,10 +291,15 @@ export class TalatonaVilaNobre {
     this.traffic.update(dt);
     this.lighting.update(dt);
     this.physicsWorld.update(dt);
+    this.vehicleManager?.updateFrame(dt);
   }
 
   dispose() {
     this.scaleGrid.hide();
+    this.vehicleManager?.dispose?.();
+    this.vehicleManager = null;
+    this.vehicleEffects = null;
+    this.vehicleAudio = null;
     this.playerRig?.dispose?.();
     this.characterManager?.dispose?.();
     if (this.playerController) {

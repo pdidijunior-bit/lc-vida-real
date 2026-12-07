@@ -45,7 +45,9 @@ export class UltraBoost {
       totalBatches,
       renderMs: renderStats.renderMs ?? 0,
       staticColliders: scene?.collidersSummary?.staticCount ?? 0,
-      walkableSurfaces: scene?.collidersSummary?.walkableCount ?? 0
+      walkableSurfaces: scene?.collidersSummary?.walkableCount ?? 0,
+      vehicleCount: scene?.vehicleManager?.vehicles?.length ?? 0,
+      vehicleTriangles: scene?.vehicleManager?.getTotalTriangleCount?.() ?? 0
     };
   }
 }

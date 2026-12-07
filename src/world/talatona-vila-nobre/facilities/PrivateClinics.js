@@ -13,13 +13,15 @@ export class PrivateClinics {
     const m = this.m;
 
     b.box([0, 0.03, -44], [126, 0.06, 52], m.paving);
-    b.box([34, 0.03, -8], [26, 0.06, 56], m.asphalt); // Ambulance bay apron
+    b.box([-21, 0.03, 1], [84, 0.06, 38], m.paving); // Side/rear courtyard paving X:[-63,+21], Z:[-18,+20]
+    b.box([55, 0.03, 1], [16, 0.06, 38], m.paving); // Outer east border X:[+47,+63], Z:[-18,+20]
+    b.box([34, 0.037, -8], [26, 0.074, 56], m.asphalt); // Ambulance bay apron
 
     // Plinth & stairs
     b.box([-6, 0.20, 0], [46, 0.40, 30], m.stone);
     b.walkableBox(-6, 0, 46, 30, 0.40, 'plinth');
-    b.stepsX(-6, -19, -15, 12, 0, 0.40, 3);
-    b.accessibilityRamp(10, -17, 3.0, 6.0, 0.40, -1);
+    b.stepsX(-6, -19, -15, 12, 0.06, 0.40, 3);
+    b.accessibilityRamp(10, -17, 3.0, 6.0, 0.40, -1, 0.06);
 
     // 2 Floors with cantilevered upper volume
     const x0 = -28, x1 = 16, zF = -14, zB = 14, wt = 0.36;
@@ -73,12 +75,14 @@ export class PrivateClinics {
     const m = this.m;
 
     b.box([0, 0.03, -44], [136, 0.06, 52], m.paving);
-    b.box([-42, 0.03, -4], [24, 0.06, 52], m.asphalt); // Ambulance bay
+    b.box([19, 0.03, 2], [98, 0.06, 40], m.paving); // Main courtyard/rear paving X:[-30,+68], Z:[-18,+22]
+    b.box([-61, 0.03, 2], [14, 0.06, 40], m.paving); // Outer west border X:[-68,-54], Z:[-18,+22]
+    b.box([-42, 0.037, -4], [24, 0.074, 52], m.asphalt); // Ambulance bay
 
     b.box([4, 0.22, 2], [48, 0.44, 32], m.stone);
     b.walkableBox(4, 2, 48, 32, 0.44, 'plinth');
-    b.stepsX(7, -18, -14, 12, 0, 0.44, 3);
-    b.accessibilityRamp(18, -16, 3.0, 5.5, 0.44, -1);
+    b.stepsX(7, -18, -14, 12, 0.06, 0.44, 3);
+    b.accessibilityRamp(18, -16, 3.0, 5.5, 0.44, -1, 0.06);
     // 2-story Horizontal Base + 3-story East Stair/Diagnostics Tower
     for (let f = 0; f < 2; f++) {
       const fy0 = 0.44 + f * 4.2, fy1 = fy0 + 4.2;
@@ -136,12 +140,14 @@ export class PrivateClinics {
     const m = this.m;
 
     b.box([0, 0.03, -44], [162, 0.06, 54], m.paving);
-    b.box([46, 0.03, 0], [26, 0.06, 56], m.asphalt);
+    b.box([-24, 0.03, 5.5], [114, 0.06, 45], m.paving); // Side/rear plaza X:[-81,+33], Z:[-17,+28]
+    b.box([70, 0.03, 5.5], [22, 0.06, 45], m.paving); // Outer east border X:[+59,+81], Z:[-17,+28]
+    b.box([46, 0.037, 0], [26, 0.074, 56], m.asphalt);
 
     b.box([0, 0.30, 4], [54, 0.60, 36], m.stone);
     b.walkableBox(0, 4, 54, 36, 0.60, 'plinth');
-    b.stepsX(0, -18, -13.5, 16, 0, 0.60, 4);
-    b.accessibilityRamp(-14, -16, 3.2, 6.5, 0.60, -1);
+    b.stepsX(0, -18, -13.5, 16, 0.06, 0.60, 4);
+    b.accessibilityRamp(-14, -16, 3.2, 6.5, 0.60, -1, 0.06);
 
     // Symmetrical 3-story luxury medical block (X: [-25, +25], Z: [-13, +21])
     const x0 = -25, x1 = 25, zF = -13, zB = 21, wt = 0.40;
@@ -205,7 +211,9 @@ export class PrivateClinics {
     const m = this.m;
 
     b.box([0, 0.03, -44], [220, 0.06, 54], m.paving);
-    b.box([56, 0.03, 0], [26, 0.06, 56], m.asphalt);
+    b.box([-33.5, 0.03, 5.5], [153, 0.06, 45], m.paving); // U-court & side plaza X:[-110,+43], Z:[-17,+28]
+    b.box([89.5, 0.03, 5.5], [41, 0.06, 45], m.paving); // Outer east border X:[+69,+110], Z:[-17,+28]
+    b.box([56, 0.037, 0], [26, 0.074, 56], m.asphalt);
 
     // Central garden court & U-shaped stepped building wings
     b.planter(0, -6, 18, 14, true, 35);
@@ -215,7 +223,7 @@ export class PrivateClinics {
     // Rear Main Spine (X: [-28, +28], Z: [+4, +24], 2 floors)
     b.box([0, 0.22, 14], [58, 0.44, 22], m.stone);
     b.walkableBox(0, 14, 58, 22, 0.44, 'plinth');
-    b.stepsX(0, -0.5, 3.0, 12, 0, 0.44, 3);
+    b.stepsX(0, -0.5, 3.0, 12, 0.06, 0.44, 3);
     for (let f = 0; f < 2; f++) {
       const fy0 = 0.44 + f * 4.4, fy1 = fy0 + 4.4;
       b.box([0, fy0, 14], [57, 0.34, 21], m.white);
@@ -255,7 +263,7 @@ export class PrivateClinics {
     b.cylinder([45, 2.25, 12], 0.26, 4.5, 0.26, m.aluminum);
 
     b.parkingLot(-18, -44, 118, 36, { cols: 24, rows: 2, accessibleCount: 4 });
-    b.accessibilityRamp(-9, 1.0, 3.4, 5.0, 0.44, -1);
+    b.accessibilityRamp(-9, 1.0, 3.4, 5.0, 0.44, -1, 0.06);
     b.rooftopPlant(0, 9.95, 14, 28, 14, true);
 
     b.registerLocalCollider('spine', [0, 4.8, 14], [29, 4.8, 11]);

@@ -252,13 +252,15 @@ export class FacilityBuilder {
     });
   }
 
-  // Accessibility ramp from yGround to platformY
-  accessibilityRamp(cx, cz, width, length, topY, dirZ = -1) {
+  // Accessibility ramp from yStart to platformY
+  accessibilityRamp(cx, cz, width, length, topY, dirZ = -1, yStart = 0) {
     // In Math3D.rotationX(a): y' = y*c - z*s, so dirZ < 0 (low at -Z, high at +Z) needs negative angle
-    const slope = Math.atan2(topY, length) * (dirZ < 0 ? -1 : 1);
-    this.box([cx, topY / 2 - 0.06, cz], [width, 0.16, length], this.m.concrete, { rotation: [slope, 0, 0] });
+    const rise = Math.max(0.01, topY - yStart);
+    const slope = Math.atan2(rise, length) * (dirZ < 0 ? -1 : 1);
+    const midY = (yStart + topY) / 2;
+    this.box([cx, midY - 0.06, cz], [width, 0.16, length], this.m.concrete, { rotation: [slope, 0, 0] });
     for (const sx of [-1, 1]) {
-      this.box([cx + sx * (width / 2 - 0.08), topY / 2 + 0.50, cz], [0.08, 0.08, length], this.m.aluminum, {
+      this.box([cx + sx * (width / 2 - 0.08), midY + 0.50, cz], [0.08, 0.08, length], this.m.aluminum, {
         rotation: [slope, 0, 0],
         lod: 'detail'
       });
@@ -282,7 +284,7 @@ export class FacilityBuilder {
         axis: alongX ? 'x' : 'z',
         start: alongX ? wLow[0] : wLow[2],
         end: alongX ? wHigh[0] : wHigh[2],
-        yStart: 0,
+        yStart,
         yEnd: topY
       }
     });
@@ -296,9 +298,7 @@ export class FacilityBuilder {
     for (let i = 0; i < count; i++) {
       const h = bottomY + stepH * (i + 1);
       const cz = zStart + dir * (stepD * (i + 0.5));
-      const remD = Math.abs(zEnd - zStart) - stepD * i;
-      const midZ = zStart + dir * (stepD * i + remD / 2);
-      this.box([cx, h / 2, midZ], [width, h, remD], i % 2 === 0 ? this.m.stone : this.m.paving);
+      this.box([cx, (bottomY + h) / 2, cz], [width, h - bottomY, stepD], i % 2 === 0 ? this.m.stone : this.m.paving);
       this.walkableBox(cx, cz, width, stepD + 0.04, h, 'stairs');
     }
   }

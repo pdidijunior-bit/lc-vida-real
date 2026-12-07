@@ -23,6 +23,7 @@ export class Renderer {
     this._transparentScratch = [];
     this._dynGroups = new Map();
     this._dynGroupPool = [];
+    this._dynTransparentGroups = [];
     this._dynResult = { drawCalls: 0, triangles: 0 };
     this._lastBoundMaterial = null;
     this.stats = {
@@ -43,6 +44,17 @@ export class Renderer {
       skyColor: [0.52, 0.72, 0.88],
       fogColor: [0.68, 0.78, 0.86],
       fogDensity: 0.00024
+    };
+    this.vehicleHeadlight = {
+      active: false,
+      posL: [0, 1, 2],
+      posR: [0, 1, 2],
+      dir: [0, -0.05, 1],
+      color: [1.0, 0.97, 0.90],
+      intensity: 0,
+      range: 68.0,
+      cosInner: 0.93,
+      cosOuter: 0.78
     };
   }
 
@@ -124,11 +136,39 @@ export class Renderer {
       uniform sampler2D uNormalMap;
       uniform float uUseNormalMap;
       uniform vec2 uUVScale;
+      uniform float uHeadlightActive;
+      uniform vec3 uHeadlightPosL;
+      uniform vec3 uHeadlightPosR;
+      uniform vec3 uHeadlightDir;
+      uniform vec3 uHeadlightColor;
+      uniform float uHeadlightIntensity;
+      uniform float uHeadlightRange;
+      uniform float uHeadlightCosInner;
+      uniform float uHeadlightCosOuter;
 
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
         return fract(p.x * p.y);
+      }
+
+      vec3 evalHeadlightSpot(vec3 lampPos, vec3 n, vec3 v, float gloss, float specStrength) {
+        vec3 toFrag = vWorldPos - lampPos;
+        float d = length(toFrag);
+        if (d >= uHeadlightRange || d < 0.08) return vec3(0.0);
+        vec3 beamVec = toFrag / d;
+        float cosTheta = dot(beamVec, uHeadlightDir);
+        if (cosTheta <= uHeadlightCosOuter) return vec3(0.0);
+        float cone = smoothstep(uHeadlightCosOuter, uHeadlightCosInner, cosTheta);
+        float normDist = d / uHeadlightRange;
+        float atten = pow(max(0.0001, 1.0 - normDist * normDist), 1.55) / (1.0 + 0.014 * d + 0.0007 * d * d);
+        vec3 lDir = -beamVec;
+        float ndl = max(dot(n, lDir), 0.0);
+        float roadGrazing = clamp(dot(n, normalize(lDir + vec3(0.0, 0.25, 0.0))), 0.0, 1.0);
+        float diff = mix(ndl, roadGrazing, 0.30);
+        vec3 hSpot = normalize(lDir + v);
+        float spec = pow(max(dot(n, hSpot), 0.0), mix(10.0, 72.0, gloss)) * specStrength * 0.42 * step(0.0, ndl);
+        return uHeadlightColor * (uHeadlightIntensity * cone * atten * (diff * 0.95 + spec));
       }
 
       void main() {
@@ -190,11 +230,18 @@ export class Renderer {
         vec3 sheenTerm = uSheenColor * (uSheen * pow(1.0 - ndotv, 2.6) * (0.35 + 0.65 * uSun));
 
         float glowWeight = mix(1.0, mix(0.22, 1.0, tex.r), uEmissionMask);
+        vec3 headLightAdd = vec3(0.0);
+        if (uHeadlightActive > 0.5) {
+          vec3 spotSum = evalHeadlightSpot(uHeadlightPosL, n, v, gloss, specStrength)
+                       + evalHeadlightSpot(uHeadlightPosR, n, v, gloss, specStrength);
+          headLightAdd = base * spotSum + spotSum * (0.05 + specStrength * 0.07);
+        }
         vec3 lit = base * (ambientLight + uSunColor * diffuse * uSun * (1.0 - uMetalness * 0.35))
           + uSunColor * spec * uSun
           + envRefl * fresnel * (0.28 + 0.72 * uSun)
           + uSunColor * sunRefl
           + sheenTerm
+          + headLightAdd
           + uEmission * (uEmissionIntensity * glowWeight);
 
         float dist = length(uCameraPos - vWorldPos);
@@ -246,7 +293,16 @@ export class Renderer {
       useTexture: gl.getUniformLocation(p, 'uUseTexture'),
       normalMap: gl.getUniformLocation(p, 'uNormalMap'),
       useNormalMap: gl.getUniformLocation(p, 'uUseNormalMap'),
-      uvScale: gl.getUniformLocation(p, 'uUVScale')
+      uvScale: gl.getUniformLocation(p, 'uUVScale'),
+      headlightActive: gl.getUniformLocation(p, 'uHeadlightActive'),
+      headlightPosL: gl.getUniformLocation(p, 'uHeadlightPosL'),
+      headlightPosR: gl.getUniformLocation(p, 'uHeadlightPosR'),
+      headlightDir: gl.getUniformLocation(p, 'uHeadlightDir'),
+      headlightColor: gl.getUniformLocation(p, 'uHeadlightColor'),
+      headlightIntensity: gl.getUniformLocation(p, 'uHeadlightIntensity'),
+      headlightRange: gl.getUniformLocation(p, 'uHeadlightRange'),
+      headlightCosInner: gl.getUniformLocation(p, 'uHeadlightCosInner'),
+      headlightCosOuter: gl.getUniformLocation(p, 'uHeadlightCosOuter')
     };
     return p;
   }
@@ -291,6 +347,24 @@ export class Renderer {
 
   setLighting(values) {
     Object.assign(this.lighting, values);
+  }
+
+  setVehicleHeadlight(params = null) {
+    const h = this.vehicleHeadlight;
+    if (!params || !params.active) {
+      h.active = false;
+      h.intensity = 0;
+      return;
+    }
+    h.active = true;
+    h.posL[0] = params.posL[0]; h.posL[1] = params.posL[1]; h.posL[2] = params.posL[2];
+    h.posR[0] = params.posR[0]; h.posR[1] = params.posR[1]; h.posR[2] = params.posR[2];
+    h.dir[0] = params.dir[0]; h.dir[1] = params.dir[1]; h.dir[2] = params.dir[2];
+    h.color[0] = params.color[0]; h.color[1] = params.color[1]; h.color[2] = params.color[2];
+    h.intensity = params.intensity;
+    h.range = params.range;
+    h.cosInner = params.cosInner;
+    h.cosOuter = params.cosOuter;
   }
 
   configureBoost(options = {}) {
@@ -499,17 +573,129 @@ export class Renderer {
     return this.buffers.get(data);
   }
 
-  _drawDynamicObjects(dynamicObjects) {
+  _isSphereInFrustum(cx, cy, cz, r, planes) {
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      if (p[0] * cx + p[1] * cy + p[2] * cz + p[3] < -r) return false;
+    }
+    return true;
+  }
+
+  _drawDynamicGroup(group) {
+    const gl = this.gl;
+    const objs = group.objects;
+    let hasVertexColors = false;
+    for (let i = 0; i < objs.length; i++) {
+      if (objs[i].colors) {
+        hasVertexColors = true;
+        break;
+      }
+    }
+    const strideFloats = hasVertexColors ? 11 : 8;
+    const strideBytes = strideFloats * 4;
+    let neededFloats = group.floats;
+    if (hasVertexColors) {
+      neededFloats = 0;
+      for (let i = 0; i < objs.length; i++) {
+        neededFloats += (objs[i].geometry.length / 8) * 11;
+      }
+    }
+
+    if (this._dynamicScratch.length < neededFloats) {
+      this._dynamicScratch = new Float32Array(Math.max(neededFloats, this._dynamicScratch.length * 2));
+    }
+    const data = this._dynamicScratch;
+    let offset = 0;
+    for (let o = 0; o < objs.length; o++) {
+      const object = objs[o];
+      const src = object.geometry;
+      const cols = object.colors;
+      const m = object.model;
+      const m0 = m[0], m1 = m[1], m2 = m[2];
+      const m4 = m[4], m5 = m[5], m6 = m[6];
+      const m8 = m[8], m9 = m[9], m10 = m[10];
+      const m12 = m[12], m13 = m[13], m14 = m[14];
+
+      const sx2 = (m0 * m0 + m1 * m1 + m2 * m2) || 1;
+      const sy2 = (m4 * m4 + m5 * m5 + m6 * m6) || 1;
+      const sz2 = (m8 * m8 + m9 * m9 + m10 * m10) || 1;
+      const n0 = m0 / sx2, n1 = m1 / sx2, n2 = m2 / sx2;
+      const n4 = m4 / sy2, n5 = m5 / sy2, n6 = m6 / sy2;
+      const n8 = m8 / sz2, n9 = m9 / sz2, n10 = m10 / sz2;
+
+      for (let i = 0, vi = 0; i < src.length; i += 8, vi += 3) {
+        const x = src[i], y = src[i + 1], z = src[i + 2];
+        const nx = src[i + 3], ny = src[i + 4], nz = src[i + 5];
+        data[offset++] = m0 * x + m4 * y + m8 * z + m12;
+        data[offset++] = m1 * x + m5 * y + m9 * z + m13;
+        data[offset++] = m2 * x + m6 * y + m10 * z + m14;
+        const vx = n0 * nx + n4 * ny + n8 * nz;
+        const vy = n1 * nx + n5 * ny + n9 * nz;
+        const vz = n2 * nx + n6 * ny + n10 * nz;
+        const len = Math.hypot(vx, vy, vz) || 1;
+        data[offset++] = vx / len;
+        data[offset++] = vy / len;
+        data[offset++] = vz / len;
+        data[offset++] = src[i + 6];
+        data[offset++] = src[i + 7];
+        if (hasVertexColors) {
+          if (cols) {
+            data[offset++] = cols[vi];
+            data[offset++] = cols[vi + 1];
+            data[offset++] = cols[vi + 2];
+          } else {
+            data[offset++] = 1;
+            data[offset++] = 1;
+            data[offset++] = 1;
+          }
+        }
+      }
+    }
+
+    const count = offset / strideFloats;
+    if (!count) return 0;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this._dynamicVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, offset), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, strideBytes, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, strideBytes, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 24);
+    if (hasVertexColors) {
+      gl.enableVertexAttribArray(3);
+      gl.vertexAttribPointer(3, 3, gl.FLOAT, false, strideBytes, 32);
+    } else {
+      gl.disableVertexAttribArray(3);
+      gl.vertexAttrib3f(3, 1.0, 1.0, 1.0);
+    }
+    this._bindMaterialUniforms(group.material);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    return count / 3;
+  }
+
+  _drawDynamicObjects(dynamicObjects, transparentOut = null, planes = null, cameraPos = null) {
     this._dynResult.drawCalls = 0;
     this._dynResult.triangles = 0;
     if (!dynamicObjects || !dynamicObjects.length) return this._dynResult;
-    const gl = this.gl;
     const groups = this._dynGroups;
     groups.clear();
     let poolIdx = 0;
     for (let i = 0; i < dynamicObjects.length; i++) {
       const obj = dynamicObjects[i];
       if (!obj || obj.visible === false || !obj.geometry || !obj.material) continue;
+      if (planes && obj.cullGroup) {
+        const cg = obj.cullGroup;
+        if (!this._isSphereInFrustum(cg.center[0], cg.center[1], cg.center[2], cg.radius, planes)) {
+          continue;
+        }
+        if (cameraPos && obj.maxDistSq) {
+          const dx = cameraPos[0] - cg.center[0];
+          const dy = cameraPos[1] - cg.center[1];
+          const dz = cameraPos[2] - cg.center[2];
+          if (dx * dx + dy * dy + dz * dz > obj.maxDistSq) continue;
+        }
+      }
       let g = groups.get(obj.material);
       if (!g) {
         g = this._dynGroupPool[poolIdx];
@@ -530,85 +716,29 @@ export class Renderer {
     let drawCalls = 0;
     let triangles = 0;
     for (const group of groups.values()) {
-      const hasVertexColors = group.objects.some(o => Boolean(o.colors));
-      const strideFloats = hasVertexColors ? 11 : 8;
-      const strideBytes = strideFloats * 4;
-      const neededFloats = hasVertexColors
-        ? group.objects.reduce((acc, o) => acc + (o.geometry.length / 8) * 11, 0)
-        : group.floats;
-
-      if (this._dynamicScratch.length < neededFloats) {
-        this._dynamicScratch = new Float32Array(Math.max(neededFloats, this._dynamicScratch.length * 2));
-      }
-      const data = this._dynamicScratch;
-      let offset = 0;
-      for (let o = 0; o < group.objects.length; o++) {
-        const object = group.objects[o];
-        const src = object.geometry;
-        const cols = object.colors;
-        const m = object.model;
-        const m0 = m[0], m1 = m[1], m2 = m[2];
-        const m4 = m[4], m5 = m[5], m6 = m[6];
-        const m8 = m[8], m9 = m[9], m10 = m[10];
-        const m12 = m[12], m13 = m[13], m14 = m[14];
-
-        const sx2 = (m0 * m0 + m1 * m1 + m2 * m2) || 1;
-        const sy2 = (m4 * m4 + m5 * m5 + m6 * m6) || 1;
-        const sz2 = (m8 * m8 + m9 * m9 + m10 * m10) || 1;
-        const n0 = m0 / sx2, n1 = m1 / sx2, n2 = m2 / sx2;
-        const n4 = m4 / sy2, n5 = m5 / sy2, n6 = m6 / sy2;
-        const n8 = m8 / sz2, n9 = m9 / sz2, n10 = m10 / sz2;
-
-        for (let i = 0, vi = 0; i < src.length; i += 8, vi += 3) {
-          const x = src[i], y = src[i + 1], z = src[i + 2];
-          const nx = src[i + 3], ny = src[i + 4], nz = src[i + 5];
-          data[offset++] = m0 * x + m4 * y + m8 * z + m12;
-          data[offset++] = m1 * x + m5 * y + m9 * z + m13;
-          data[offset++] = m2 * x + m6 * y + m10 * z + m14;
-          const vx = n0 * nx + n4 * ny + n8 * nz;
-          const vy = n1 * nx + n5 * ny + n9 * nz;
-          const vz = n2 * nx + n6 * ny + n10 * nz;
-          const len = Math.hypot(vx, vy, vz) || 1;
-          data[offset++] = vx / len;
-          data[offset++] = vy / len;
-          data[offset++] = vz / len;
-          data[offset++] = src[i + 6];
-          data[offset++] = src[i + 7];
-          if (hasVertexColors) {
-            if (cols) {
-              data[offset++] = cols[vi];
-              data[offset++] = cols[vi + 1];
-              data[offset++] = cols[vi + 2];
-            } else {
-              data[offset++] = 1;
-              data[offset++] = 1;
-              data[offset++] = 1;
-            }
-          }
+      if (transparentOut && group.material.transparent) {
+        // Defer transparent dynamic/vehicle objects to the alpha-blended pass.
+        // Clone references only into a pooled slot so zero heap growth occurs after warmup.
+        let tSlot = transparentOut._pool?.[transparentOut.length];
+        if (!transparentOut._pool) transparentOut._pool = [];
+        if (!tSlot) {
+          tSlot = { material: null, objects: [], floats: 0 };
+          transparentOut._pool[transparentOut.length] = tSlot;
         }
+        tSlot.material = group.material;
+        tSlot.objects.length = 0;
+        for (let k = 0; k < group.objects.length; k++) {
+          tSlot.objects.push(group.objects[k]);
+        }
+        tSlot.floats = group.floats;
+        transparentOut.push(tSlot);
+        continue;
       }
-
-      const count = offset / strideFloats;
-      if (!count) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this._dynamicVbo);
-      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, offset), gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, strideBytes, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, strideBytes, 12);
-      gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 24);
-      if (hasVertexColors) {
-        gl.enableVertexAttribArray(3);
-        gl.vertexAttribPointer(3, 3, gl.FLOAT, false, strideBytes, 32);
-      } else {
-        gl.disableVertexAttribArray(3);
-        gl.vertexAttrib3f(3, 1.0, 1.0, 1.0);
+      const tris = this._drawDynamicGroup(group);
+      if (tris > 0) {
+        drawCalls++;
+        triangles += tris;
       }
-      this._bindMaterialUniforms(group.material);
-      gl.drawArrays(gl.TRIANGLES, 0, count);
-      drawCalls++;
-      triangles += count / 3;
     }
     this._dynResult.drawCalls = drawCalls;
     this._dynResult.triangles = triangles;
@@ -631,7 +761,7 @@ export class Renderer {
     gl.drawArrays(gl.LINES, 0, debugLines.length / 6);
   }
 
-  render(objects, vp, _time = 0, cameraPos = [0, 200, 600], dynamicObjects = null, debugLines = null) {
+  render(objects, vp, _time = 0, cameraPos = [0, 200, 600], dynamicObjects = null, debugLines = null, vehicleObjects = null) {
     const startMs = performance.now();
     if (!this.batches) this._buildBatches(objects);
 
@@ -655,6 +785,18 @@ export class Renderer {
     gl.uniform3fv(this.locations.fogColor, this.lighting.fogColor);
     gl.uniform1f(this.locations.fogDensity, this.lighting.fogDensity);
     gl.uniform3fv(this.locations.cameraPos, cameraPos);
+    const hl = this.vehicleHeadlight;
+    gl.uniform1f(this.locations.headlightActive, hl.active ? 1.0 : 0.0);
+    if (hl.active) {
+      gl.uniform3fv(this.locations.headlightPosL, hl.posL);
+      gl.uniform3fv(this.locations.headlightPosR, hl.posR);
+      gl.uniform3fv(this.locations.headlightDir, hl.dir);
+      gl.uniform3fv(this.locations.headlightColor, hl.color);
+      gl.uniform1f(this.locations.headlightIntensity, hl.intensity);
+      gl.uniform1f(this.locations.headlightRange, hl.range);
+      gl.uniform1f(this.locations.headlightCosInner, hl.cosInner);
+      gl.uniform1f(this.locations.headlightCosOuter, hl.cosOuter);
+    }
 
     const planes = this._extractFrustum(vp);
     // 3-tier architectural LOD: primary (always), medium (<=680m), detail (<=230m)
@@ -662,6 +804,8 @@ export class Renderer {
     const detailDistSq = 230 * 230;
     const transparent = this._transparentScratch;
     transparent.length = 0;
+    const dynTransparent = this._dynTransparentGroups;
+    dynTransparent.length = 0;
 
     let drawCalls = 0;
     let triangles = 0;
@@ -698,12 +842,18 @@ export class Renderer {
     }
 
     if (dynamicObjects && dynamicObjects.length) {
-      const dynStats = this._drawDynamicObjects(dynamicObjects);
+      const dynStats = this._drawDynamicObjects(dynamicObjects, dynTransparent, planes, cameraPos);
       drawCalls += dynStats.drawCalls;
       triangles += dynStats.triangles;
     }
 
-    if (transparent.length) {
+    if (vehicleObjects && vehicleObjects.length) {
+      const vehStats = this._drawDynamicObjects(vehicleObjects, dynTransparent, planes, cameraPos);
+      drawCalls += vehStats.drawCalls;
+      triangles += vehStats.triangles;
+    }
+
+    if (transparent.length || dynTransparent.length) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -711,6 +861,13 @@ export class Renderer {
         this._draw(transparent[i]);
         drawCalls++;
         triangles += transparent[i].count / 3;
+      }
+      for (let i = 0; i < dynTransparent.length; i++) {
+        const tris = this._drawDynamicGroup(dynTransparent[i]);
+        if (tris > 0) {
+          drawCalls++;
+          triangles += tris;
+        }
       }
       gl.depthMask(true);
       gl.disable(gl.BLEND);

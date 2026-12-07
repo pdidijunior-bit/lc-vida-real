@@ -25,10 +25,15 @@ export class AnimationControllerAdapter {
     this.state = LOCOMOTION_STATES.IDLE;
     this._wasGrounded = true;
     this._lastImpactSpeed = 0;
+    this._customPoseCallback = null;
   }
 
   setRig(rig) {
     this.animator.setRig(rig);
+  }
+
+  setCustomPoseCallback(fn) {
+    this._customPoseCallback = typeof fn === 'function' ? fn : null;
   }
 
   triggerLandingImpact(impactSpeed) {
@@ -102,6 +107,12 @@ export class AnimationControllerAdapter {
       this._lastImpactSpeed = 0;
     }
     this._wasGrounded = grounded;
+
+    if (this._customPoseCallback) {
+      this._customPoseCallback(this.rigAdapter?.rig, dt);
+      this.rigAdapter?.updateSkinning?.();
+      return this.state;
+    }
 
     const state = this.resolveLocomotionState(controllerState, context);
     this.state = state;

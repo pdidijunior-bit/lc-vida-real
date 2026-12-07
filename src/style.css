@@ -1038,3 +1038,714 @@ body {
     display: none;
   }
 }
+
+/* Toast Notifications */
+.hud-toast {
+  position: fixed;
+  z-index: 15;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(460px, calc(100vw - 28px));
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(224, 180, 87, 0.55);
+  background: rgba(11, 17, 25, 0.92);
+  backdrop-filter: blur(10px);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.hud-toast[data-tone="warn"] {
+  border-color: rgba(239, 68, 68, 0.72);
+  color: #fecaca;
+}
+
+.hud-toast[data-tone="ok"] {
+  border-color: rgba(16, 185, 129, 0.72);
+  color: #a7f3d0;
+}
+
+/* On-Foot Quick Pockets + Proximity Context Dock */
+.hud-onfoot-dock {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: clamp(24px, 4vh, 40px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 290px);
+}
+
+.hud-onfoot-dock[hidden],
+.hud-joystick[hidden],
+.hud-actions[hidden],
+.vehicle-hud[hidden],
+.inventory-modal[hidden],
+.hud-vehicle-context[hidden],
+.hud-toast[hidden],
+.trunk-panel[hidden],
+.trunk-locked-notice[hidden] {
+  display: none !important;
+}
+
+.hud-vehicle-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(224, 180, 87, 0.48);
+  background: rgba(10, 16, 24, 0.84);
+  backdrop-filter: blur(10px);
+}
+
+.hud-ctx-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e0b457;
+  letter-spacing: 0.04em;
+}
+
+.hud-ctx-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hud-ctx-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(22, 31, 44, 0.85);
+  color: #e6ebf2;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-ctx-btn:hover {
+  border-color: rgba(224, 180, 87, 0.65);
+}
+
+.hud-ctx-btn.active,
+.hud-ctx-btn-primary {
+  background: rgba(224, 180, 87, 0.22);
+  border-color: #e0b457;
+  color: #fde9b8;
+}
+
+.hud-pocket-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.hud-quick-pockets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 16, 24, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.pocket-slot {
+  position: relative;
+  width: 66px;
+  height: 58px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 26, 37, 0.82);
+  overflow: hidden;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.pocket-slot.occupied {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.pocket-slot.locked {
+  border-color: rgba(224, 180, 87, 0.58);
+}
+
+.pocket-slot.selected {
+  border-color: #e0b457;
+  background: rgba(224, 180, 87, 0.16);
+}
+
+.pocket-slot-body {
+  width: 100%;
+  height: 100%;
+  padding: 4px 5px;
+  border: 0;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.pocket-slot-num {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.pocket-slot-glyph {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.pocket-slot-name {
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.pocket-slot-qty {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.pocket-lock-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 13, 20, 0.85);
+  color: #cbd5e1;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pocket-lock-btn.locked {
+  border-color: rgba(224, 180, 87, 0.72);
+  color: #fde68a;
+}
+
+.hud-inv-btn {
+  min-width: 82px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 180, 87, 0.48);
+  background: rgba(14, 21, 31, 0.82);
+  backdrop-filter: blur(8px);
+  color: #fde9b8;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.hud-inv-btn:hover,
+.hud-inv-btn.active {
+  background: rgba(224, 180, 87, 0.24);
+  border-color: #e0b457;
+}
+
+.hud-inv-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.hud-inv-sub {
+  font-size: 9px;
+  color: #d6c59c;
+}
+
+/* Contextual Driving HUD */
+.vehicle-hud {
+  position: absolute;
+  z-index: 5;
+  left: clamp(12px, 2.2vw, 28px);
+  right: clamp(12px, 2.2vw, 28px);
+  bottom: clamp(18px, 3vh, 32px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.veh-touch-left,
+.veh-touch-right,
+.veh-cluster {
+  pointer-events: auto;
+}
+
+.veh-touch-left,
+.veh-touch-right {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.veh-pedal-btn {
+  min-width: 56px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(11, 17, 25, 0.76);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.veh-pedal-btn.pressed {
+  background: rgba(224, 180, 87, 0.34);
+  border-color: #e0b457;
+}
+
+.veh-pedal-gas {
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #a7f3d0;
+}
+
+.veh-pedal-brake {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.veh-cluster {
+  margin: 0 auto;
+  width: min(680px, 100%);
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 180, 87, 0.35);
+  background: rgba(10, 15, 22, 0.86);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.62);
+}
+
+.veh-cluster-top {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.veh-speed-box {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding-right: 12px;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.veh-speed-num {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.veh-speed-unit {
+  font-size: 11px;
+  font-weight: 600;
+  color: #d6c59c;
+}
+
+.veh-telemetry-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.veh-meta-row,
+.veh-rpm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.veh-gear-badge {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(224, 180, 87, 0.22);
+  border: 1px solid #e0b457;
+  color: #fde9b8;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.veh-status-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+}
+
+.veh-rpm-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.veh-rpm-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #10b981 0%, #e0b457 75%, #ef4444 100%);
+  transition: width 0.06s linear;
+}
+
+.veh-rpm-fill.redline {
+  background: #ef4444;
+}
+
+.veh-rpm-text,
+.veh-lights-text {
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 10px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.veh-gear-strip {
+  display: flex;
+  gap: 4px;
+}
+
+.veh-gear-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 29, 40, 0.78);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.veh-gear-btn.active {
+  background: rgba(224, 180, 87, 0.24);
+  border-color: #e0b457;
+  color: #fde9b8;
+}
+
+.veh-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.veh-ctrl-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 27, 38, 0.84);
+  color: #dce4ee;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.veh-ctrl-btn.active {
+  background: rgba(224, 180, 87, 0.24);
+  border-color: #e0b457;
+  color: #fde9b8;
+}
+
+.veh-ctrl-exit {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+/* RPG Inventory & Physical Trunk Modal */
+.inventory-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(6, 10, 16, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.inventory-dialog {
+  width: min(1040px, 100%);
+  max-height: min(640px, calc(100vh - 32px));
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(224, 180, 87, 0.42);
+  background: #0d1520;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  min-height: 0;
+  flex: 1;
+}
+
+.inv-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 24, 36, 0.74);
+}
+
+.inv-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+  color: #e0b457;
+}
+
+.inv-col-head strong {
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  min-height: 120px;
+  scrollbar-width: thin;
+}
+
+.inv-item-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(21, 31, 45, 0.8);
+  color: #f1f5f9;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inv-item-row:hover,
+.inv-item-row.active {
+  border-color: #e0b457;
+  background: rgba(224, 180, 87, 0.16);
+}
+
+.inv-item-glyph {
+  font-size: 18px;
+}
+
+.inv-item-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.inv-item-meta {
+  font-size: 10px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-inspector {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 16, 24, 0.65);
+}
+
+.inv-inspector-empty,
+.inv-empty {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+
+.inv-inspector-head {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde9b8;
+}
+
+.inv-inspector-desc {
+  margin: 6px 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.inv-inspector-stats {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.inv-inspector-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inv-inspector-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.inv-subhead {
+  margin-top: 10px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.inv-modal-pockets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.inv-modal-pockets .pocket-slot {
+  width: 100%;
+  height: 54px;
+}
+
+.trunk-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.trunk-locked-notice {
+  margin: auto 0;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed rgba(224, 180, 87, 0.42);
+  background: rgba(11, 17, 25, 0.72);
+  text-align: center;
+}
+
+.trunk-locked-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e0b457;
+}
+
+.trunk-locked-reason {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+@media (max-width: 960px) {
+  .hud-onfoot-dock {
+    max-width: calc(100vw - 24px);
+    bottom: 138px;
+  }
+
+  .veh-touch-left,
+  .veh-touch-right {
+    display: flex;
+  }
+
+  .vehicle-hud {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .veh-cluster {
+    order: -1;
+    width: 100%;
+  }
+
+  .inventory-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .pocket-slot {
+    width: 52px;
+    height: 50px;
+  }
+
+  .veh-cluster-top {
+    grid-template-columns: auto 1fr;
+  }
+
+  .veh-gear-strip {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+

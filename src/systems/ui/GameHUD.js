@@ -13,6 +13,7 @@ export class GameHUD {
     this.onScaleGridToggle = options.onScaleGridToggle ?? null;
     this.onCameraDistanceChange = options.onCameraDistanceChange ?? null;
     this.onCameraSensitivityChange = options.onCameraSensitivityChange ?? null;
+    this.onDrawerOpen = options.onDrawerOpen ?? null;
 
     this.joystickBase = document.getElementById('hud-joystick');
     this.joystickThumb = document.getElementById('hud-joystick-thumb');
@@ -131,6 +132,7 @@ export class GameHUD {
     this.btnCharacter?.setAttribute('aria-expanded', String(open));
     if (open) {
       this._setSettingsDrawerOpen(false);
+      this.onDrawerOpen?.();
     }
   }
 
@@ -141,6 +143,15 @@ export class GameHUD {
     this.btnSettings?.setAttribute('aria-expanded', String(open));
     if (open) {
       this._setCharacterDrawerOpen(false);
+      this.onDrawerOpen?.();
+    }
+  }
+
+  closeDrawers() {
+    this._setCharacterDrawerOpen(false);
+    this._setSettingsDrawerOpen(false);
+    if (this.mapModal && !this.mapModal.hidden) {
+      this.mapModal.hidden = true;
     }
   }
 
@@ -151,6 +162,7 @@ export class GameHUD {
     if (open) {
       this._setCharacterDrawerOpen(false);
       this._setSettingsDrawerOpen(false);
+      this.onDrawerOpen?.();
       this._drawFullMapNow();
     }
     return open;
@@ -720,11 +732,15 @@ export class GameHUD {
       const fps = physicsDebug ? Math.round(physicsDebug._fpsSmooth || 60) : Math.round(engine?.fps || 60);
       const colCount = scene?.collidersSummary?.staticCount ?? 0;
       const boostStats = engine?.renderer?.getBoostStats?.();
+      const vehDiag = scene?.vehicleManager?.getDiagnostics?.();
+      const vehLine = vehDiag
+        ? `\nLC200 V8: ${vehDiag.speedKmh} km/h · ${vehDiag.rpm} RPM · Caixa ${vehDiag.gear} · Estado ${vehDiag.playerVehicleState}`
+        : '';
       this.settingsTelemetry.textContent =
         `FPS: ${fps} | Draw Calls: ${stats.drawCalls ?? 0} | Triângulos: ${(stats.triangles ?? 0).toLocaleString('pt-PT')}\n` +
         `Colisores Estáticos: ${colCount} | Estado: ${controller?.state ?? 'idle'} (${controller?.surfaceType ?? 'ground'})\n` +
         `Posição Real: X ${this._lastFoot[0].toFixed(2)}, Y ${this._lastFoot[1].toFixed(2)}, Z ${this._lastFoot[2].toFixed(2)} m\n` +
-        `Ultra Boost: ${boostStats ? `${boostStats.visibleWorldSectors}/${boostStats.totalWorldSectors} setores` : 'Ativo'}`;
+        `Ultra Boost: ${boostStats ? `${boostStats.visibleWorldSectors}/${boostStats.totalWorldSectors} setores` : 'Ativo'}${vehLine}`;
     }
   }
 

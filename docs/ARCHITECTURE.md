@@ -1,89 +1,68 @@
 # Luanda Capital — Unified Architecture
 
 ## 1. Overview
-Luanda Capital consolidates **CAIRO 3D** (male `Kairo` and female `Maya` articulated character creation and animation system) with **LUANDA CAPITAL OFFICIAL** (`Talatona Vila Nobre`, `LC ENGINE` WebGL 1.0 renderer, and Newtonian physics/collision world) into a single pure ES Module web application with **zero external 3D runtime dependencies** (zero Three.js, PlayCanvas, or Babylon.js).
+Luanda Capital consolidates **CAIRO 3D** (male `Kairo` and female `Maya` articulated character creation and animation system), **LUANDA CAPITAL OFFICIAL** (`Talatona Vila Nobre`, `LC ENGINE` WebGL 1.0 renderer, and Newtonian physics/collision world), and **LC-VEHICLES** (led by the flagship **Toyota Land Cruiser 200 V8 VX-R**, 2021 US-Spec URJ200 5.7L `3UR-FE`) into a pure ES Module web application with **zero external 3D runtime dependencies** (zero Three.js, PlayCanvas, or Babylon.js).
 
 ```
 /
-├── index.html                        # Unified entry point & HUD / Character Studio markup
+├── index.html                        # Unified entry point, HUD, Driving HUD & Inventory Modal markup
 ├── metadata.json                     # App metadata
 ├── package.json                      # Express runtime, syntax/lint checks & Node test runner
-├── server.js                         # Unified Express server (0.0.0.0:3000)
+├── server.js                         # Unified Express server (0.0.0.0:3000) + /api/* vehicle security & inventory routes
 ├── docs/
-│   └── ARCHITECTURE.md               # This technical specification
-├── exports/
-│   ├── MANIFEST.txt                  # Exported file inventory
-│   └── luanda-capital-unified.tar.gz # Clean distributable archive
-├── backups/
-│   ├── original-cairo/               # Untouched reference backup of CAIRO 3D
-│   └── original-lc/                  # Untouched reference backup of LC OFFICIAL
+│   └── ARCHITECTURE.md               # Technical architecture specification
 └── src/
-    ├── main.js                       # Boot sequence, engine loop & HUD bindings
-    ├── style.css                     # HUD, joystick, action controls & Character Studio drawer styles
-    ├── core/                         # LC ENGINE (WebGL 1.0 Renderer, Math3D, Geometry, Materials)
-    ├── characters/                   # Pure zero-Three.js CAIRO 3D character subsystem
-    │   ├── shared/                   # Math primitives, buffer geometry primitives, eyes, footwear, LBS runtime
-    │   ├── skeleton/                 # 26-bone Male & Female skeleton specs
-    │   ├── customization/            # 14 skin tones, 20 hair colors, 57 hair styles + skull fitting
-    │   ├── textures/                 # Procedural WebGL CanvasTexture atlas (albedo + normal maps)
-    │   ├── materials/                # Renderer-compatible PBR/velvet/normal material factory
-    │   ├── male/                     # Approved male character rig (Kairo, 1.78 m)
-    │   ├── female/                   # Approved female character rig (Maya, 1.69 m)
-    │   ├── animations/               # 15 keyframed clips & procedural locomotion animator
-    │   └── loader/                   # CharacterManager (gender & customization coordinator)
+    ├── main.js                       # Boot sequence, engine loop, server session sync & HUD bindings
+    ├── style.css                     # HUD, Driving HUD, Quick Pockets, Inventory Modal & Studio styles
+    ├── core/                         # LC ENGINE (WebGL 1.0 Renderer + dual-projector spotlight shader, Math3D, Geometry, Materials)
+    ├── server/                       # Authoritative VehicleSecurityStore (key ownership, lock verification, 3 inventories)
+    ├── characters/                   # Pure zero-Three.js CAIRO 3D character subsystem (26-bone LBS)
     ├── integration/                  # Bridge adapters between CAIRO 3D and LC ENGINE
-    │   ├── cairoLCEngineAdapter.js   # Zero-allocation 4-bone CPU LBS -> dynamicObjects
-    │   ├── animationControllerAdapter.js # Physics kinematics -> 15-clip skeletal animator
-    │   ├── cameraCharacterAdapter.js # Eye/pivot height & 1st-person head culling sync
-    │   └── customizationAdapter.js   # UI studio facade syncing rig, physics capsule & camera
-    ├── systems/                      # Camera, input, physics world, collision broadphase, PlayerState, UltraBoost & HUD
-    │   ├── boost/UltraBoost.js       # Zero-downgrade spatial culling & allocation optimization metrics
-    │   ├── player/PlayerState.js     # Saúde, Fome, Energia/Stamina, Stress & unified Intoxicação state
-    │   └── ui/WorldMapRenderer.js    # Real-coordinate Canvas2D minimap & interactive full-city map
-    ├── world/talatona-vila-nobre/    # 412 residences, 21 facilities, roads, signage, traffic, WorldTests
-    └── tests/                        # Automated Node test suite (character, hud_player, physics, ultraboost, world)
+    ├── lc-vehicles/                  # LC-VEHICLES modular automotive engineering system
+    │   ├── core/                     # VehicleNode, MeshBuilder (curved lofted shells & wheel cutouts), VehicleBase, VehicleManager
+    │   ├── resource-management/      # Shared vehicle geometry/material cache & disposal
+    │   ├── physics/                  # 60Hz VehiclePhysics, SuspensionSystem, TireModel, VehicleCollision (OBB)
+    │   ├── interactions/             # Door, bonnet & split tailgate hinge kinematics + obstacle blocking
+    │   ├── character-integration/    # CAIRO 3D step-up entry, steering-wheel grip seating pose & safe obstacle-aware exit
+    │   ├── controllers/              # VehicleController & VehicleCameraRig (3P chase + 1P driver cabin)
+    │   ├── environment/              # SurfaceGripRegistry, TireMarksSystem, VehicleDustSystem, ExhaustEffects
+    │   ├── audio/                    # Procedural Web Audio V8 synthesizer, lock chimes, horn, door latch & tire scrub
+    │   └── vehicles/land-cruiser-200/# 2021 US-Spec 5.7L V8 VX-R: curved profile & shell, interior, wheels, 3UR-FE, 8AT, 4WD, DW/4-link
+    ├── systems/                      # Camera, input, physics world, collision, PlayerState, ClientGameSession, UltraBoost & HUDs
+    └── tests/                        # Automated Node test suite (character, hud_player, physics, security_inventory, ultraboost, world, vehicles)
 ```
 
 ---
 
-## 2. Execution & Frame Lifecycle
-1. **`server.js`** serves static `/src`, `index.html`, `metadata.json`, and `/api/health` on `0.0.0.0:3000`.
-2. **`src/main.js`** initializes `LCEngine` (WebGL 1.0), `PlayerCamera`, `PlayerState`, `InputManager`, `GameHUD`, and `TalatonaVilaNobre`.
-3. **`TalatonaVilaNobre.initialize()`** constructs terrain, roads, 412 residential villas, 21 refined civic/commercial facilities (`DoorBuilder`, `BuildingPlacement`, `AdministrationBuilding`, `TrafficPoliceHQ`, `HospitalComplex`, etc.), urban signage, full prop/building colliders (`WorldCollidersBuilder` with `noStepUp` & `walkableSurfaces`), `UltraBoost`, and mounts the CAIRO 3D playable character.
-4. **`WorldTests.validateWorld(scene)`** runs deterministic spatial, facility, signage, collision, and 26-bone CAIRO rig validation before rendering frame 0.
-5. **Per-frame loop** (`LCEngine._frame`):
-   - Pre-input system translates keyboard/mouse/touch input (`WASD`, `Shift`, `Space`, `V`, `M`, `P`/`F3`, `G`) into `CharacterController.setCommand(...)` and HUD toggles.
-   - `PhysicsWorld.update(dt)` steps at `fixedDt = 1/60` (`fixedPreStep` -> `integrateForces` -> `fixedMoveAndCollide` -> `fixedPostStep` -> `AnimationControllerAdapter.update` -> `CairoLCEngineAdapter.updateSkinning()`).
-   - Post-physics system updates `PlayerCamera`, `PlayerState` (sprint stamina drain/regen & fatigue lock), optional `PhysicsDebug`, and `GameHUD` (5 SVG circular vital rings, live real-coordinate minimap, interactive World Map modal, tabbed Settings Drawer).
-   - `Lighting.update(dt)` respects `WORLD_CONFIG.timeOfDay.DAY_NIGHT_CYCLE === 'DISABLED'` to hold consistent daytime lighting while keeping day/night & `calculateWindowGlow` intact for future re-enabling.
-   - `Renderer.render(...)` applies **LC ULTRA BOOST** (`320m` spatial world-sector frustum culling, LOD culling, same-frame material uniform caching, and zero-allocation frame loops) while preserving 100% of original texture, geometry, material, lighting, and animation fidelity.
+## 2. LC-VEHICLES & Toyota Land Cruiser 200 V8 Engineering
+- **Reference Specification (`LC200Spec.js` & `LC200BodyProfile.js`)**:
+  - Length `4.950 m`, Width `1.980 m`, Height `1.880 m`, Wheelbase `2.850 m`, Front/Rear Track `1.650 m / 1.645 m`, Curb Mass `2,640 kg`.
+  - Continuous lofted `curvedPanelShell` bodywork with sculpted wheel-arch cutouts, open-bottom wheel wells, wrap-around bumpers, curved tumblehome glass, and compound roof crown.
+  - Tires: `285/50R20 112V M+S` (`0.793 m` diameter) with curved procedural sidewall arc lettering, sculpted 10-spoke alloy rims, rotating cross-drilled rotors, and stationary brake calipers.
+- **Powertrain (`Engine3URFE`, `Transmission8Speed`, `Drivetrain4WD`, `SteeringSystem`, `BrakingSystem`)**:
+  - `3UR-FE` 5.7L DOHC V8 (`381 hp @ 5,600 RPM`, `401 lb-ft / 543.7 N·m @ 3,600 RPM`), paired with configurable experimental `280 km/h` performance calibration and real Newtonian `speedMps * 3.6` speedometer telemetry.
+  - `AE80F` 8-speed automatic (`[4.795, 2.811, 1.844, 1.429, 1.213, 1.000, 0.817, 0.672]`, Rev `3.785`, Final `3.307`, Low Range `2.618`) with fluid torque converter lockup.
+  - Full-time 4WD Torsen center differential (`40/60` F/R nominal + lockable `50/50`), Ackermann front steering, and 64/36 ABS braking.
+- **Headlight Projection & Lighting**:
+  - WebGL 1.0 dual-projector forward spotlight shader (`uHeadlightPosL/R`, `uHeadlightDir`, `uHeadlightIntensity`, `uHeadlightRange`) casting real light onto streets and buildings in `LOW` / `HIGH` beam modes, plus turn signals, brake lights, reverse lamps, hazards, and lock/unlock indicator blinks.
+- **Server-Verified Security & Three Inventories**:
+  - `VehicleSecurityStore` (`server.js` API `/api/state`, `/api/vehicle/lock-toggle`, `/api/vehicle/ignition-check`, `/api/inventory/transfer`, `/api/inventory/pocket-lock`, `/api/inventory/use`) validates exact key ownership, proximity distance (`<= 6.5m`), and physical rear-trunk access (`outsideVehicle && nearRearTrunk <= 3.6m && tailgateOpen && !locked`).
+  - `InventoryHUD` renders the 5 lockable (`🔒`/`🔓`) quick pockets, main RPG player inventory (`30 kg`), and physically gated vehicle trunk cargo (`180 kg`).
 
 ---
 
-## 3. Skeleton, CPU Linear Blend Skinning & Animations
-- **26-Bone Hierarchy** (`skeletonSpec.js` / `femaleSkeletonSpec.js`):
-  `Pelvis -> Spine -> Chest -> Neck -> Head`, `Left/RightShoulder -> UpperArm -> Forearm -> Hand -> Fingers`, `Left/RightThigh -> Calf -> Foot -> Toe`.
-- **CPU LBS (`CairoLCEngineAdapter.updateSkinning`)**:
-  For each visible skinned mesh part (`13` male parts / `14` female parts including eyelashes), rest-pose `positions` and `normals` are deformed across up to 4 bone influences (with single-bone fast path) using precomputed `bone.skinMatrix = worldMatrix * inverseBindMatrix`, writing directly into a preallocated stride-8 `Float32Array` (`[px, py, pz, nx, ny, nz, u, v]`) without per-frame heap allocations.
-- **15 Animation Clips (`ANIMATION_MANIFEST`)**:
-  `Idle`, `Walk`, `FastWalk`, `Run` (`6.2 m/s` ref), `Sprint` (`9.2 m/s` ref), `WalkBackward`, `StrafeLeft`, `StrafeRight`, `Jump`, `Fall`, `Land`, `TurnLeft`, `TurnRight`, `StartWalk`, `StopWalk`, sampled with zero-allocation scratch poses plus procedural balance/wind/landing layers.
+## 3. Vehicle & Inventory Controls
+- **Click / Tap on LC200 (in world)** or **Key Item**: Server-verified Lock / Unlock (`<= 6.5 m`).
+- **`E` / `F`**: Enter or obstacle-safe exit driver seat (blocked when locked).
+- **`R`**: Open/close nearest door, hood, or split tailgate (required to access trunk cargo).
+- **`B` / Mochila**: Open Main Inventory, Quick Pockets (`🔒`/`🔓`), and Physical Trunk Cargo.
+- **`W` / `S` / `A` / `D`** (or Arrow keys): Accelerate, brake/reverse, and Ackermann steering while driving.
+- **`Space`**: Parking / handbrake while inside vehicle.
+- **`V`**: Toggle 3rd-person chase camera / 1st-person driver cockpit view.
+- **`I` / `U` / `H`**: Server-verified ignition start/stop (`I`), 4WD Center Diff Lock (`U`), Horn (`H`).
+- **`L` / `K` / `[` / `]` / `X`**: Cycle headlights (`L`), high beam (`K`), left/right turn signals (`[` / `]`), hazards (`X`).
 
 ---
 
-## 4. Extensibility Guide (Modular Expansion)
-- **Adding New Clothing or Accessories**:
-  Do not modify `maleAnatomyMesh.js` or `femaleAnatomyMesh.js` anatomical geometry. Build a `CharBufferGeometry` (from `src/characters/shared/geometryPrimitives.js`) and attach it to any bone on the active adapter:
-  ```js
-  scene.playerRig.attachCustomMeshPart('Mesh_Accessory_Hat', hatGeometry, 'Head', hatMaterial, 'head');
-  ```
-- **Adding New Hair Styles**:
-  Add an entry to `HAIR_STYLE_OPTIONS` and a builder case in `buildHairGeometry()` inside `src/characters/customization/hairStyles.js`, using `getHeadFitProfile(gender)` and `enforceHairSkullClearance()` from `hairFitting.js`.
-- **Adding New Animations**:
-  Append a clip spec to `ANIMATION_MANIFEST` and build keyframes in `src/characters/animations/animations.js`, then map any new locomotion state in `AnimationControllerAdapter.resolveLocomotionState()`.
-
----
-
-## 5. Verification & Backups
-- **Unit & Integration Tests**: Run `npm test` (`character.test.mjs`, `hud_player.test.mjs`, `physics.test.mjs`, `ultraboost.test.mjs`, `world.test.mjs`).
-- **Syntax & Lint**: Run `npm run lint` / `npm run build`.
-- **Reference Backups & Phase Checkpoints**: Original source snapshots remain under `/backups/original-cairo/` and `/backups/original-lc/`, with verified phase checkpoints (`checkpoint-phase0-baseline` through `checkpoint-phase6-daytime`).
+## 4. Verification
+Run `npm test`, `npm run lint`, and `npm run build`.

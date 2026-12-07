@@ -149,15 +149,15 @@
 
         <section class="settings-panel" data-settings-panel="controls" hidden>
           <div class="settings-keylist">
-            <div><span>Mover</span><strong>WASD / Setas / Joystick</strong></div>
-            <div><span>Correr / Sprint</span><strong>Shift / Botão Correr</strong></div>
-            <div><span>Saltar</span><strong>Espaço / Botão Saltar</strong></div>
-            <div><span>Rodar câmara</span><strong>Arrastar Rato / Toque</strong></div>
-            <div><span>Zoom 3ª pessoa</span><strong>Roda do Rato</strong></div>
-            <div><span>3ª / 1ª Pessoa</span><strong>Tecla V</strong></div>
-            <div><span>Mapa Completo</span><strong>Tecla M / Minimapa</strong></div>
-            <div><span>Depuração Física</span><strong>P ou F3</strong></div>
-            <div><span>Grelha de Escala</span><strong>Tecla G</strong></div>
+            <div><span>Mover / Conduzir</span><strong>WASD / Setas / Joystick</strong></div>
+            <div><span>Correr / Travão de Mão</span><strong>Shift / Espaço</strong></div>
+            <div><span>Entrar / Sair do LC200</span><strong>Tecla E ou F</strong></div>
+            <div><span>Abrir Portas / Porta-Malas</span><strong>Tecla R (perto da porta/traseira)</strong></div>
+            <div><span>Trancar / Destrancar SUV</span><strong>Tocar/Clicar no LC200 ou Chave</strong></div>
+            <div><span>Inventário e Bolsos</span><strong>Tecla B / Botão Mochila</strong></div>
+            <div><span>Faróis / Máximos / Ignição</span><strong>L · K · I</strong></div>
+            <div><span>Piscas / 4 Piscas / Diff Lock</span><strong>[ · ] · X · U</strong></div>
+            <div><span>3ª / 1ª Pessoa · Mapa</span><strong>V · M</strong></div>
           </div>
         </section>
 
@@ -243,12 +243,35 @@
       </div>
     </div>
 
+    <div id="hud-toast" class="hud-toast" role="status" aria-live="polite" hidden></div>
+
     <pre id="physics-debug-panel" class="physics-debug-panel" hidden></pre>
 
     <div id="hud-joystick" class="hud-joystick" role="application" aria-label="Joystick de movimento">
       <div class="hud-joystick-ring"></div>
       <div id="hud-joystick-thumb" class="hud-joystick-thumb"></div>
     </div>
+
+    <!-- On-Foot Quick Pockets + Inventory Toggle + Proximity Vehicle Bar -->
+    <section id="hud-onfoot-dock" class="hud-onfoot-dock" aria-label="Bolsos rápidos e interações">
+      <div id="hud-vehicle-context" class="hud-vehicle-context" hidden>
+        <span id="hud-vehicle-context-label" class="hud-ctx-label">LC200 V8</span>
+        <div class="hud-ctx-actions">
+          <button id="btn-ctx-lock" class="hud-ctx-btn" type="button">Trancar</button>
+          <button id="btn-ctx-enter" class="hud-ctx-btn hud-ctx-btn-primary" type="button" hidden>Entrar (E)</button>
+          <button id="btn-ctx-trunk-door" class="hud-ctx-btn" type="button" hidden>Abrir Tampa (R)</button>
+          <button id="btn-ctx-trunk-open" class="hud-ctx-btn hud-ctx-btn-primary" type="button" hidden>Bagageira</button>
+        </div>
+      </div>
+
+      <div class="hud-pocket-row">
+        <div id="hud-quick-pockets" class="hud-quick-pockets" role="group" aria-label="5 Bolsos Rápidos"></div>
+        <button id="btn-inventory" class="hud-inv-btn" type="button" aria-expanded="false" aria-controls="inventory-modal" title="Abrir Mochila e Inventário (B)">
+          <span class="hud-inv-kicker">MOCHILA</span>
+          <span class="hud-inv-sub">Tecla B</span>
+        </button>
+      </div>
+    </section>
 
     <div class="hud-actions" role="group" aria-label="Ações da personagem">
       <button id="btn-camera" class="action-btn action-btn-secondary" type="button" aria-label="Alternar câmara (3ª Pessoa)">
@@ -261,6 +284,112 @@
       <button id="btn-jump" class="action-btn action-btn-primary" type="button">
         <span class="action-kicker">SALTAR</span>
       </button>
+    </div>
+
+    <!-- Contextual Driving HUD (Visible ONLY while entering / seated / exiting vehicle) -->
+    <section id="vehicle-hud" class="vehicle-hud" aria-label="Painel de Condução Toyota Land Cruiser 200 V8" hidden>
+      <div class="veh-touch-left" aria-label="Direção tátil">
+        <button id="btn-veh-steer-left" class="veh-pedal-btn" type="button" aria-label="Virar à esquerda">◀</button>
+        <button id="btn-veh-steer-right" class="veh-pedal-btn" type="button" aria-label="Virar à direita">▶</button>
+      </div>
+
+      <div class="veh-cluster">
+        <div class="veh-cluster-top">
+          <div class="veh-speed-box">
+            <span id="veh-speed-value" class="veh-speed-num">0</span>
+            <span class="veh-speed-unit">km/h</span>
+          </div>
+
+          <div class="veh-telemetry-col">
+            <div class="veh-meta-row">
+              <span id="veh-gear-active" class="veh-gear-badge">P</span>
+              <span id="veh-engine-badge" class="veh-status-tag">DESLIGADO</span>
+              <span id="veh-drivetrain-badge" class="veh-status-tag">4H FULL</span>
+            </div>
+            <div class="veh-rpm-track" aria-hidden="true">
+              <div id="veh-rpm-bar" class="veh-rpm-fill"></div>
+            </div>
+            <div class="veh-rpm-row">
+              <span id="veh-rpm-value" class="veh-rpm-text">0 RPM</span>
+              <span id="veh-lights-state" class="veh-lights-text">OFF</span>
+            </div>
+          </div>
+
+          <div class="veh-gear-strip" role="group" aria-label="Seletor de Caixa 8AT">
+            <button class="veh-gear-btn active" type="button" data-gear-mode="P">P</button>
+            <button class="veh-gear-btn" type="button" data-gear-mode="R">R</button>
+            <button class="veh-gear-btn" type="button" data-gear-mode="N">N</button>
+            <button class="veh-gear-btn" type="button" data-gear-mode="D">D</button>
+            <button class="veh-gear-btn" type="button" data-gear-mode="S">S</button>
+          </div>
+        </div>
+
+        <div class="veh-controls-row" role="toolbar" aria-label="Sistemas do veículo">
+          <button id="btn-veh-ignition" class="veh-ctrl-btn" type="button" title="Ignição (I)">Ignição (I)</button>
+          <button id="btn-veh-lights" class="veh-ctrl-btn" type="button" title="Faróis (L)">Faróis (L)</button>
+          <button id="btn-veh-highbeam" class="veh-ctrl-btn" type="button" title="Máximos (K)">Máx. (K)</button>
+          <button id="btn-veh-signal-left" class="veh-ctrl-btn" type="button" title="Pisca Esq. ([)">◀ Pisca</button>
+          <button id="btn-veh-signal-right" class="veh-ctrl-btn" type="button" title="Pisca Dir. (])">Pisca ▶</button>
+          <button id="btn-veh-hazard" class="veh-ctrl-btn" type="button" title="4 Piscas (X)">4 Piscas</button>
+          <button id="btn-veh-difflock" class="veh-ctrl-btn" type="button" title="Bloqueio Central (U)">4H Lock</button>
+          <button id="btn-veh-horn" class="veh-ctrl-btn" type="button" title="Buzina (H)">Buzina</button>
+          <button id="btn-veh-camera" class="veh-ctrl-btn" type="button" title="Câmara (V)">Câmara</button>
+          <button id="btn-veh-exit" class="veh-ctrl-btn veh-ctrl-exit" type="button" title="Sair do veículo (E)">Sair (E)</button>
+        </div>
+      </div>
+
+      <div class="veh-touch-right" aria-label="Pedais táteis">
+        <button id="btn-veh-handbrake" class="veh-pedal-btn veh-pedal-sm" type="button" aria-label="Travão de mão">P</button>
+        <button id="btn-veh-brake" class="veh-pedal-btn veh-pedal-brake" type="button" aria-label="Travão e marcha-atrás">TRAVAR</button>
+        <button id="btn-veh-throttle" class="veh-pedal-btn veh-pedal-gas" type="button" aria-label="Acelerador">ACEL.</button>
+      </div>
+    </section>
+
+    <!-- RPG Main Inventory, Lockable Quick Pockets & Physical-Gated Vehicle Trunk Modal -->
+    <div id="inventory-modal" class="inventory-modal" role="dialog" aria-modal="true" aria-label="Inventário do Jogador e Porta-Malas" hidden>
+      <div class="inventory-dialog">
+        <div class="world-map-header">
+          <div>
+            <div class="char-drawer-title">Inventário &amp; Gestão de Carga</div>
+            <div class="char-drawer-meta">Chaves verificadas no servidor · Porta-malas com acesso físico</div>
+          </div>
+          <button id="btn-inventory-close" class="char-close-btn" type="button" aria-label="Fechar inventário">×</button>
+        </div>
+
+        <div class="inventory-grid">
+          <section class="inv-col">
+            <div class="inv-col-head">
+              <span>Mochila do Jogador</span>
+              <strong id="inv-main-weight">0.00 / 30 kg</strong>
+            </div>
+            <div id="inv-main-list" class="inv-list"></div>
+          </section>
+
+          <section class="inv-col">
+            <div class="inv-col-head">
+              <span>Inspeção &amp; Ações</span>
+              <strong>Slot Rápido (🔒/🔓)</strong>
+            </div>
+            <div id="inv-inspector" class="inv-inspector"></div>
+            <div class="inv-subhead">5 Bolsos Rápidos</div>
+            <div id="inv-modal-pockets" class="inv-modal-pockets"></div>
+          </section>
+
+          <section class="inv-col">
+            <div id="trunk-cargo-panel" class="trunk-panel" hidden>
+              <div class="inv-col-head">
+                <span>Porta-Malas · LC200 V8</span>
+                <strong id="inv-trunk-weight">0.00 / 180 kg</strong>
+              </div>
+              <div id="inv-trunk-list" class="inv-list"></div>
+            </div>
+            <div id="trunk-locked-notice" class="trunk-locked-notice">
+              <div class="trunk-locked-title">Porta-Malas Inacessível</div>
+              <p id="trunk-locked-reason" class="trunk-locked-reason">Aproxime-se da traseira com a tampa aberta.</p>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
 
     <div id="engine-status" class="status" role="status">LC ENGINE · A INICIAR…</div>

@@ -1,0 +1,71 @@
+/**
+ * Ackermann Power-Assisted Steering System for LC200:
+ * - Positive input = Left turn (+X), Negative input = Right turn (-X)
+ * - Speed-sensitive steer angle limiting & progressive hydraulic return-to-center
+ * - Differential inner/outer front wheel Ackermann angles
+ */
+export class SteeringSystem {
+  constructor(spec) {
+    this.spec = spec;
+    this.maxInnerSteer = spec.steering.maxInnerSteerRad; // 0.61 rad (~35 deg)
+    this.maxSteeringWheelRad = spec.steering.maxSteeringWheelRad; // ~10.05 rad (3.2 turns lock-to-lock)
+    this.ackermannFactor = spec.steering.ackermannFactor; // 0.85
+    this.speedSensitivity = spec.steering.speedSensitivityGain; // 0.016
+
+    this.steerInput = 0; // -1..+1 normalized (+1 left, -1 right)
+    this.currentSteerRad = 0;
+    this.leftWheelAngle = 0;
+    this.rightWheelAngle = 0;
+    this.steeringWheelAngle = 0;
+  }
+
+  step(dt, targetSteerDir, vehicleSpeedMps) {
+    // targetSteerDir: +1 left, -1 right, 0 center
+    const clamped = Math.max(-1, Math.min(1, targetSteerDir));
+    const speedAbs = Math.abs(vehicleSpeedMps);
+
+    // Rate-limited servo/arm steering + faster natural self-aligning return torque
+    const rate = Math.abs(clamped) > 0.05 ? 2.6 : (2.4 + Math.min(3.0, speedAbs * 0.14));
+    const diff = clamped - this.steerInput;
+    const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
+    this.steerInput += step;
+
+    // Speed-sensitive max lock angle (stays nimble at low speed, stable on highway)
+    const speedReduction = 1 / (1 + speedAbs * speedAbs * this.speedSensitivity * 0.18);
+    const effectiveMaxAngle = Math.max(0.11, this.maxInnerSteer * speedReduction);
+    this.currentSteerRad = this.steerInput * effectiveMaxAngle;
+
+    // Ackermann geometry (track = 1.650m, wheelbase = 2.850m)
+    const wb = this.spec.dimensions.wheelbase;
+    const halfTrack = this.spec.dimensions.frontTrack * 0.5;
+
+    if (Math.abs(this.currentSteerRad) < 1e-4) {
+      this.leftWheelAngle = 0;
+      this.rightWheelAngle = 0;
+    } else {
+      const sign = Math.sign(this.currentSteerRad);
+      const innerAbs = Math.abs(this.currentSteerRad);
+      const R = wb / Math.tan(innerAbs) + halfTrack;
+      const outerIdeal = Math.atan2(wb, Math.max(0.5, R + halfTrack));
+      const outerAbs = innerAbs + (outerIdeal - innerAbs) * this.ackermannFactor;
+      if (sign > 0) {
+        // Left turn: Left wheel (+X) is INNER, Right wheel (-X) is OUTER
+        this.leftWheelAngle = innerAbs;
+        this.rightWheelAngle = outerAbs;
+      } else {
+        // Right turn: Right wheel (-X) is INNER, Left wheel (+X) is OUTER
+        this.leftWheelAngle = -outerAbs;
+        this.rightWheelAngle = -innerAbs;
+      }
+    }
+
+    // Steering column rotation matches driver input ratio directly
+    this.steeringWheelAngle = this.steerInput * (this.maxSteeringWheelRad * 0.5);
+
+    return {
+      leftWheelAngle: this.leftWheelAngle,
+      rightWheelAngle: this.rightWheelAngle,
+      steeringWheelAngle: this.steeringWheelAngle
+    };
+  }
+}

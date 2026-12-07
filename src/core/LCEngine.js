@@ -20,6 +20,7 @@ export class LCEngine {
     this.materials = new MaterialLibrary();
     this.objects = [];
     this.dynamicObjects = [];
+    this.vehicleObjects = [];
     this.debugLines = null;
     this.systems = [];
     this.camera = null;
@@ -84,6 +85,23 @@ export class LCEngine {
     return true;
   }
 
+  addVehicleObject(object) {
+    if (!object?.geometry || !object?.material) {
+      throw new TypeError('Objeto de veículo exige geometria e material.');
+    }
+    if (!this.vehicleObjects.includes(object)) {
+      this.vehicleObjects.push(object);
+    }
+    return object;
+  }
+
+  removeVehicleObject(object) {
+    const i = this.vehicleObjects.indexOf(object);
+    if (i < 0) return false;
+    this.vehicleObjects.splice(i, 1);
+    return true;
+  }
+
   setDebugLines(lines) {
     this.debugLines = lines && lines.length ? lines : null;
   }
@@ -129,13 +147,34 @@ export class LCEngine {
       time,
       camPos,
       this.dynamicObjects,
-      this.debugLines
+      this.debugLines,
+      this.vehicleObjects
     );
   }
 
-  renderFirstFrame() {
-    return new Promise((resolve, reject) =>
-      requestAnimationFrame(() => {
+  renderFirstFrame(timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      if (this.state === 'disposed') {
+        reject(new Error('LC Engine já foi encerrado antes do primeiro frame.'));
+        return;
+      }
+      if (this.state === 'context-lost' || this.gl?.isContextLost?.()) {
+        reject(new Error('Contexto WebGL perdido antes do primeiro frame.'));
+        return;
+      }
+      let settled = false;
+      let rafId = 0;
+      let fallbackTimer = 0;
+      let timeoutTimer = 0;
+      const cleanup = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+      };
+      const attemptRender = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
         try {
           this.render(0);
           this.gl.finish();
@@ -143,8 +182,17 @@ export class LCEngine {
         } catch (error) {
           reject(error);
         }
-      })
-    );
+      };
+      rafId = requestAnimationFrame(attemptRender);
+      // Fallback if rAF is throttled in a background iframe/tab
+      fallbackTimer = setTimeout(attemptRender, 250);
+      timeoutTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('Tempo limite excedido ao renderizar o primeiro frame WebGL.'));
+      }, timeoutMs);
+    });
   }
 
   start() {
@@ -184,6 +232,7 @@ export class LCEngine {
     this.renderer.dispose();
     this.objects.length = 0;
     this.dynamicObjects.length = 0;
+    this.vehicleObjects.length = 0;
     this.debugLines = null;
     this.systems.length = 0;
     this.state = 'disposed';

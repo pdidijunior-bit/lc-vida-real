@@ -10,18 +10,20 @@ export class HospitalComplex {
   buildTalatonaHospital(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
     const m = this.m;
-    // Paved civic apron across parcel front & emergency driveway
+    // Paved civic apron across parcel front, flanking central corridors, & emergency driveway (0.074 sits cleanly between 0.060 paving and 0.088 parking)
     b.box([0, 0.03, -62], [244, 0.06, 62], m.paving);
     b.box([0, 0.03, 56], [244, 0.06, 62], m.paving);
-    b.box([-76, 0.03, 0], [54, 0.06, 178], m.asphalt); // Dedicated East/Side Emergency Ambulance Loop (in local -X when rotY=PI)
+    b.box([36.5, 0.03, -3], [171, 0.06, 56], m.paving); // Seamless central plaza/east apron X:[-49,+122], Z:[-31,+25] (zero overlap with [-103,-49] ER asphalt)
+    b.box([-112.5, 0.03, -3], [19, 0.06, 56], m.paving); // Outer west border apron X:[-122,-103], Z:[-31,+25]
+    b.box([-76, 0.037, 0], [54, 0.074, 178], m.asphalt); // Dedicated East/Side Emergency Ambulance Loop (in local -X when rotY=PI)
 
     // 1. Plinth & Accessibility Ramps (Center block shifted slightly back z = +2)
     b.box([10, 0.25, 2], [96, 0.50, 52], m.concrete);
     b.walkableBox(10, 2, 96, 52, 0.50, 'plinth');
-    b.box([10, 0.52, -26], [34, 0.08, 8], m.paving);
-    b.stepsX(10, -32, -24, 16, 0.0, 0.50, 4);
-    b.accessibilityRamp(-10, -28, 3.6, 8.0, 0.50, -1);
-    b.accessibilityRamp(30, -28, 3.6, 8.0, 0.50, -1);
+    b.box([10, 0.515, -20.5], [32, 0.03, 7], m.paving);
+    b.stepsX(10, -32, -24, 16, 0.06, 0.50, 4);
+    b.accessibilityRamp(-10, -28, 3.6, 8.0, 0.50, -1, 0.06);
+    b.accessibilityRamp(30, -28, 3.6, 8.0, 0.50, -1, 0.06);
 
     // 2. Main 4-Floor Central Clinical Spine (X: [-36, +56], Z: [-16, +14], Y: [0.5, 17.5])
     const xL = -36, xR = 56, zF = -16, zB = 14;
@@ -176,15 +178,17 @@ export class HospitalComplex {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
     const m = this.m;
 
-    // Ground campus apron
+    // Ground campus apron (0.074 emergency driveway sits cleanly between 0.060 paving and 0.088 parking)
     b.box([0, 0.03, -64], [284, 0.06, 56], m.paving);
     b.box([0, 0.03, 62], [284, 0.06, 54], m.paving);
-    b.box([88, 0.03, 0], [42, 0.06, 178], m.asphalt); // Dedicated Ambulance/Emergency Driveway
+    b.box([-37.5, 0.03, -0.5], [209, 0.06, 71], m.paving); // Central campus paving X:[-142,+67], Z:[-36,+35] (avoids [+67,+109] ER asphalt)
+    b.box([125.5, 0.03, -0.5], [33, 0.06, 71], m.paving); // Outer east perimeter apron X:[+109,+142], Z:[-36,+35]
+    b.box([88, 0.037, 0], [42, 0.074, 178], m.asphalt); // Dedicated Ambulance/Emergency Driveway
 
     // 1. Central Healing Courtyard Garden between West Clinical Tower & East Outpatient Pavilion
     b.box([0, 0.16, 4], [28, 0.32, 40], m.paving);
     b.walkableBox(0, 4, 28, 40, 0.32, 'plinth');
-    b.stepsX(0, -19.5, -16, 12, 0, 0.32, 2);
+    b.stepsX(0, -19.5, -16, 12, 0.06, 0.32, 2);
     b.planter(0, 4, 16, 22, true, 22);
     b.bench(-10, -2, Math.PI / 2);
     b.bench(10, 10, -Math.PI / 2);
@@ -193,7 +197,7 @@ export class HospitalComplex {
     const tx0 = -56, tx1 = -18, tzF = -18, tzB = 16, wt = 0.40;
     b.box([-37, 0.25, -1], [40, 0.50, 36], m.stone);
     b.walkableBox(-37, -1, 40, 36, 0.50, 'plinth');
-    b.stepsX(-30, -23.5, -19, 12, 0, 0.50, 3);
+    b.stepsX(-30, -23.5, -19, 12, 0.06, 0.50, 3);
     for (let f = 0; f < 5; f++) {
       const fy0 = 0.5 + f * 4.3;
       const fy1 = fy0 + 4.3;
@@ -235,7 +239,7 @@ export class HospitalComplex {
     const ex0 = 18, ex1 = 66;
     b.box([42, 0.25, 1], [50, 0.50, 40], m.stone);
     b.walkableBox(42, 1, 50, 40, 0.50, 'plinth');
-    b.stepsX(48, -23.5, -19, 12, 0, 0.50, 3);
+    b.stepsX(48, -23.5, -19, 12, 0.06, 0.50, 3);
     for (let f = 0; f < 2; f++) {
       const fy0 = 0.5 + f * 4.4;
       const fy1 = fy0 + 4.4;
@@ -291,7 +295,7 @@ export class HospitalComplex {
     // 6. Front & Rear Parking + Landscaping
     b.parkingLot(-34, -64, 152, 42, { cols: 36, rows: 2, accessibleCount: 6 });
     b.parkingLot(-12, 66, 134, 34, { cols: 30, rows: 2, accessibleCount: 2 });
-    b.accessibilityRamp(-30, -24, 3.8, 8.0, 0.50, -1);
+    b.accessibilityRamp(-21.5, -23, 3.6, 8.0, 0.50, -1, 0.06);
     b.planter(24, -26, 20, 5, true, 24);
     for (const bx of [-42, -18, 22, 54]) {
       b.plazaLampBollard(bx, -29, m.ledGreen);

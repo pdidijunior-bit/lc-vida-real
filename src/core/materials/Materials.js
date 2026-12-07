@@ -2,9 +2,15 @@ import { Textures } from './Textures.js';
 
 export class Materials {
   constructor(engine) {
+    if (engine?._sharedMaterials) {
+      return engine._sharedMaterials;
+    }
     this.engine = engine;
     this.textures = new Textures(engine.gl);
     this._palette = null;
+    if (engine) {
+      engine._sharedMaterials = this;
+    }
   }
 
   palette() {
