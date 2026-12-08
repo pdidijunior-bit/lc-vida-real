@@ -33,22 +33,22 @@ export class TireGeometry {
 
     const carcass = MeshBuilder.latheX(profile, 36, false, true);
 
-    // Sculpted 3D circumferential tread ribs + staggered outer/inner shoulder blocks
+    // Sculpted 3D circumferential tread ribs + aggressive all-terrain staggered shoulder blocks
     const blocks = [carcass];
-    const lugCount = 32;
+    const lugCount = 34;
     const lugArc = (Math.PI * 2) / lugCount;
     for (let i = 0; i < lugCount; i++) {
-      const a0 = i * lugArc + 0.014;
-      const a1 = (i + 1) * lugArc - 0.014;
+      const a0 = i * lugArc + 0.012;
+      const a1 = (i + 1) * lugArc - 0.012;
       const am = (a0 + a1) * 0.5;
-      const rTop = rOut;
-      const rBase = rOut - 0.0055;
+      const rTop = rOut + 0.004;
+      const rBase = rOut - 0.008;
       // Left & right staggered shoulder tread blocks
       for (const [x0, x1, phase] of [
-        [-halfW * 0.82, -halfW * 0.48, 0],
-        [-halfW * 0.40, -halfW * 0.07, 0.35],
-        [halfW * 0.07, halfW * 0.40, 0.15],
-        [halfW * 0.48, halfW * 0.82, 0.50]
+        [-halfW * 0.88, -halfW * 0.50, 0],
+        [-halfW * 0.42, -halfW * 0.06, 0.35],
+        [halfW * 0.06, halfW * 0.42, 0.15],
+        [halfW * 0.50, halfW * 0.88, 0.50]
       ]) {
         const ang0 = a0 + phase * lugArc * 0.35;
         const ang1 = a1 + phase * lugArc * 0.35;

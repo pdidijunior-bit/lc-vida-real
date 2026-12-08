@@ -13,7 +13,12 @@ export class BrakingSystem {
     this.serviceBrake = 0;
     this.parkingBrake = true; // Starts engaged while parked
     this.absActive = false;
+    this.brakeForceScale = 1.0;
     this._absPhase = 0;
+  }
+
+  setBrakeForceScale(scale) {
+    if (Number.isFinite(scale)) this.brakeForceScale = Math.max(0.5, Math.min(2.0, scale));
   }
 
   setParkingBrake(engaged) {
@@ -32,7 +37,7 @@ export class BrakingSystem {
     this.serviceBrake = Math.max(0, Math.min(1, brakeInput));
     this._absPhase = (this._absPhase + dt * 55) % (Math.PI * 2);
 
-    const totalServiceTorque = this.serviceBrake * this.maxTotalForceN * wheelRadius;
+    const totalServiceTorque = this.serviceBrake * this.maxTotalForceN * this.brakeForceScale * wheelRadius;
     const frontPerWheel = (totalServiceTorque * this.frontBias) * 0.5;
     const rearServicePerWheel = (totalServiceTorque * this.rearBias) * 0.5;
     const rearParkPerWheel = this.parkingBrake ? (this.parkingForceN * wheelRadius) * 0.5 : 0;

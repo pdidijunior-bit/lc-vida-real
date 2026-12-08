@@ -10,6 +10,7 @@ export class CommercialStores {
   // 1. Loja de Eletrónica e Tecnologia: Kwanza Tech
   buildTechStore(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -44], [102, 0.06, 52], m.paving);
@@ -41,13 +42,29 @@ export class CommercialStores {
 
     b.parkingLot(4, -44, 68, 32, { cols: 16, rows: 2, accessibleCount: 2 });
     b.planter(24, -14, 10, 4, false, 81);
-    b.registerLocalCollider('store', [0, 4.5, 2], [17, 4.5, 13]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.36,
+      wallTopY: 8.8,
+      wt,
+      doorOpenings: [{ cx: 2, width: 8 }],
+      counter: { cx: 2, cz: 8.2, width: 8.5, depth: 1.4, height: 1.12, material: m.graphite },
+      aisles: [
+        { cx: -9.5, cz: 1.5, width: 1.6, depth: 9.0, height: 2.0, material: m.aluminum },
+        { cx: 10.0, cz: 1.5, width: 1.6, depth: 9.0, height: 2.0, material: m.aluminum }
+      ],
+      npcSpec: { localX: 2, localZ: 9.7, variant: 'male' }
+    });
     return b.finalizeParcel();
   }
 
   // 2. Loja de Mobiliário e Decoração: Casa Nobre Mobiliário
   buildFurnitureStore(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -44], [154, 0.06, 52], m.paving);
@@ -89,13 +106,29 @@ export class CommercialStores {
     b.parkingLot(0, -44, 98, 34, { cols: 20, rows: 2, accessibleCount: 2 });
     b.planter(-34, -14, 14, 5, true, 82);
     b.planter(34, -14, 14, 5, true, 83);
-    b.registerLocalCollider('store', [0, 5.0, 4], [24, 5.0, 15]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.4,
+      wallTopY: 9.8,
+      wt,
+      doorOpenings: [{ cx: 0, width: 8 }],
+      counter: { cx: 0, cz: 10.8, width: 10.0, depth: 1.5, height: 1.12, material: m.wood },
+      aisles: [
+        { cx: -13.5, cz: 3.0, width: 2.2, depth: 10.0, height: 1.8, material: m.treatedWood },
+        { cx: 13.5, cz: 3.0, width: 2.2, depth: 10.0, height: 1.8, material: m.treatedWood }
+      ],
+      npcSpec: { localX: 0, localZ: 12.4, variant: 'female' }
+    });
     return b.finalizeParcel();
   }
 
   // 3. Loja de Vestuário: Atelier Moda & Estilo
   buildApparelStore(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -44], [128, 0.06, 52], m.paving);
@@ -128,13 +161,29 @@ export class CommercialStores {
     b.parkingLot(0, -44, 86, 34, { cols: 18, rows: 2, accessibleCount: 2 });
     b.planter(-26, -16, 12, 4, true, 84);
     b.planter(26, -16, 12, 4, true, 85);
-    b.registerLocalCollider('store', [0, 4.9, 2], [19, 4.9, 14]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.4,
+      wallTopY: 9.4,
+      wt,
+      doorOpenings: [{ cx: 0, width: 8 }],
+      counter: { cx: 0, cz: 9.0, width: 8.5, depth: 1.4, height: 1.10, material: m.marble },
+      aisles: [
+        { cx: -10.5, cz: 2.0, width: 1.5, depth: 9.5, height: 2.0, material: m.gold },
+        { cx: 10.5, cz: 2.0, width: 1.5, depth: 9.5, height: 2.0, material: m.gold }
+      ],
+      npcSpec: { localX: 0, localZ: 10.5, variant: 'female' }
+    });
     return b.finalizeParcel();
   }
 
   // 4. Loja de Conveniência e Serviços Vila Nobre
   buildConvenienceStore(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -42], [134, 0.06, 52], m.paving);
@@ -167,7 +216,22 @@ export class CommercialStores {
     b.bench(-10, -13, 0);
 
     b.parkingLot(0, -42, 88, 32, { cols: 18, rows: 2, accessibleCount: 2 });
-    b.registerLocalCollider('store', [0, 3.4, 2], [17, 3.4, 12]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.32,
+      wallTopY: 6.2,
+      wt,
+      doorOpenings: [{ cx: 1, width: 8 }],
+      counter: { cx: -6.5, cz: 7.4, width: 7.5, depth: 1.35, height: 1.12, material: m.medicalGreen },
+      aisles: [
+        { cx: 6.0, cz: 2.0, width: 1.5, depth: 9.0, height: 2.0, material: m.cream },
+        { cx: 10.8, cz: 2.0, width: 1.5, depth: 9.0, height: 2.0, material: m.cream }
+      ],
+      npcSpec: { localX: -6.5, localZ: 8.9, variant: 'male' }
+    });
     return b.finalizeParcel();
   }
 

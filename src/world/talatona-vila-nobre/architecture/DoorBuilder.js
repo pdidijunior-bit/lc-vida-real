@@ -322,6 +322,7 @@ export class DoorBuilder {
       frameMaterial,
       leafMaterial,
       hardwareMaterial,
+      omitLeaves = false,
       doubleLeaf = type === 'double_door' || type === 'commercial_door' || type === 'hospital_door' || type === 'institutional_door' || width >= 2.2
     } = config;
 
@@ -413,30 +414,39 @@ export class DoorBuilder {
       }
 
       const leafW = doorGroupW / 2 - 0.02;
-      for (const side of [-1, 1]) {
-        const lx = side * (leafW / 2 + 0.01);
-        if (isGlazed) {
-          place(lx, activeLeafCenterY, leafZ, leafW, doorH, 0.07, fMat, 'medium', { geometry: g.windowFrame(false) });
-          place(lx, activeLeafCenterY + 0.14, leafZ, leafW * 0.84, Math.max(0.4, doorH - 0.52), 0.04, m.glass, 'medium');
-          place(lx, 0.24, leafZ, leafW * 0.92, 0.34, 0.08, m.stainlessSteel, 'detail');
-        } else {
-          place(lx, activeLeafCenterY, leafZ, leafW, doorH, 0.09, lMat, 'medium');
-          place(lx, activeLeafCenterY + 0.35, leafZ - 0.045, leafW * 0.68, doorH * 0.34, 0.03, fMat, 'detail');
-          place(lx, activeLeafCenterY - 0.55, leafZ - 0.045, leafW * 0.68, doorH * 0.28, 0.03, fMat, 'detail');
-        }
+      if (!omitLeaves) {
+        for (const side of [-1, 1]) {
+          const lx = side * (leafW / 2 + 0.01);
+          if (isGlazed) {
+            place(lx, activeLeafCenterY, leafZ, leafW, doorH, 0.07, fMat, 'medium', { geometry: g.windowFrame(false) });
+            place(lx, activeLeafCenterY + 0.14, leafZ, leafW * 0.84, Math.max(0.4, doorH - 0.52), 0.04, m.glass, 'medium');
+            place(lx, 0.24, leafZ, leafW * 0.92, 0.34, 0.08, m.stainlessSteel, 'detail');
+          } else {
+            place(lx, activeLeafCenterY, leafZ, leafW, doorH, 0.09, lMat, 'medium');
+            place(lx, activeLeafCenterY + 0.35, leafZ - 0.045, leafW * 0.68, doorH * 0.34, 0.03, fMat, 'detail');
+            place(lx, activeLeafCenterY - 0.55, leafZ - 0.045, leafW * 0.68, doorH * 0.28, 0.03, fMat, 'detail');
+          }
 
-        const hingeX = side * (doorGroupW / 2 - 0.03);
-        for (const hy of [0.35, doorH * 0.5, doorH - 0.28]) {
-          place(hingeX, hy, leafZ - 0.04, 0.05, 0.14, 0.05, hwMat, 'detail');
-        }
+          const hingeX = side * (doorGroupW / 2 - 0.03);
+          for (const hy of [0.35, doorH * 0.5, doorH - 0.28]) {
+            place(hingeX, hy, leafZ - 0.04, 0.05, 0.14, 0.05, hwMat, 'detail');
+          }
 
-        const pullX = side * 0.18;
-        place(pullX, 1.32, leafZ - 0.08, 0.05, 0.68, 0.07, hwMat, 'detail');
-        place(pullX, 1.62, leafZ - 0.05, 0.04, 0.04, 0.07, hwMat, 'detail');
-        place(pullX, 1.02, leafZ - 0.05, 0.04, 0.04, 0.07, hwMat, 'detail');
+          const pullX = side * 0.18;
+          place(pullX, 1.32, leafZ - 0.08, 0.05, 0.68, 0.07, hwMat, 'detail');
+          place(pullX, 1.62, leafZ - 0.05, 0.04, 0.04, 0.07, hwMat, 'detail');
+          place(pullX, 1.02, leafZ - 0.05, 0.04, 0.04, 0.07, hwMat, 'detail');
+        }
+        place(0, activeLeafCenterY, leafZ - 0.02, 0.06, doorH, 0.10, fMat, 'detail');
+        place(0.08, 0.96, leafZ - 0.055, 0.07, 0.16, 0.03, hwMat, 'detail');
       }
-      place(0, activeLeafCenterY, leafZ - 0.02, 0.06, doorH, 0.10, fMat, 'detail');
-      place(0.08, 0.96, leafZ - 0.055, 0.07, 0.16, 0.03, hwMat, 'detail');
+      return {
+        doorGroupW,
+        doorH,
+        activeLeafCenterY,
+        leafW,
+        leafZ
+      };
     } else {
       place(0, leafCenterY, leafZ, innerW, innerH, 0.09, lMat, 'medium');
       if (type === 'pivot_luxury') {

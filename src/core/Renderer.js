@@ -761,7 +761,7 @@ export class Renderer {
     gl.drawArrays(gl.LINES, 0, debugLines.length / 6);
   }
 
-  render(objects, vp, _time = 0, cameraPos = [0, 200, 600], dynamicObjects = null, debugLines = null, vehicleObjects = null) {
+  render(objects, vp, _time = 0, cameraPos = [0, 200, 600], dynamicObjects = null, debugLines = null, vehicleObjects = null, worldDynamicObjects = null) {
     const startMs = performance.now();
     if (!this.batches) this._buildBatches(objects);
 
@@ -851,6 +851,12 @@ export class Renderer {
       const vehStats = this._drawDynamicObjects(vehicleObjects, dynTransparent, planes, cameraPos);
       drawCalls += vehStats.drawCalls;
       triangles += vehStats.triangles;
+    }
+
+    if (worldDynamicObjects && worldDynamicObjects.length) {
+      const wDynStats = this._drawDynamicObjects(worldDynamicObjects, dynTransparent, planes, cameraPos);
+      drawCalls += wDynStats.drawCalls;
+      triangles += wDynStats.triangles;
     }
 
     if (transparent.length || dynTransparent.length) {

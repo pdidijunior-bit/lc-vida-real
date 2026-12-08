@@ -23,6 +23,15 @@ export class VehicleAudioEngine {
 
     this._skidGain = null;
     this._skidFilter = null;
+    this._lastCueTimes = new Map();
+  }
+
+  _canPlayCue(key, minIntervalMs = 220) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const prev = this._lastCueTimes.get(key) ?? 0;
+    if (now - prev < minIntervalMs) return false;
+    this._lastCueTimes.set(key, now);
+    return true;
   }
 
   _ensureContext() {
@@ -172,6 +181,149 @@ export class VehicleAudioEngine {
         osc.start(now + offset);
         osc.stop(now + offset + 0.085);
       }
+    } catch {}
+  }
+
+  playGearShift() {
+    if (!this._canPlayCue('gear', 140) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const osc = this._ctx.createOscillator();
+      const g = this._ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g);
+      g.connect(this._masterGain);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } catch {}
+  }
+
+  playStarterFault() {
+    if (!this._canPlayCue('fault', 300) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      for (const dt of [0, 0.14]) {
+        const osc = this._ctx.createOscillator();
+        const g = this._ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now + dt);
+        osc.frequency.linearRampToValueAtTime(110, now + dt + 0.09);
+        g.gain.setValueAtTime(0.12, now + dt);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dt + 0.10);
+        osc.connect(g);
+        g.connect(this._masterGain);
+        osc.start(now + dt);
+        osc.stop(now + dt + 0.11);
+      }
+    } catch {}
+  }
+
+  playDoorSlide(opening = true) {
+    if (!this._canPlayCue('storeDoor', 380) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const osc = this._ctx.createOscillator();
+      const g = this._ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(opening ? 320 : 440, now);
+      osc.frequency.exponentialRampToValueAtTime(opening ? 520 : 260, now + 0.24);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(g);
+      g.connect(this._masterGain);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } catch {}
+  }
+
+  playDoorbellChime() {
+    if (!this._canPlayCue('doorbell', 650) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const notes = [
+        { f: 784, t: 0, d: 0.24 },
+        { f: 659.25, t: 0.20, d: 0.36 }
+      ];
+      for (const n of notes) {
+        const osc = this._ctx.createOscillator();
+        const g = this._ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        g.gain.setValueAtTime(0.001, now + n.t);
+        g.gain.linearRampToValueAtTime(0.18, now + n.t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+        osc.connect(g);
+        g.connect(this._masterGain);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+      }
+    } catch {}
+  }
+
+  playGateMotor(opening = true) {
+    if (!this._canPlayCue('gateMotor', 450) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const osc = this._ctx.createOscillator();
+      const filter = this._ctx.createBiquadFilter();
+      const g = this._ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(opening ? 68 : 82, now);
+      osc.frequency.linearRampToValueAtTime(opening ? 88 : 62, now + 0.45);
+      filter.type = 'lowpass';
+      filter.frequency.value = 260;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this._masterGain);
+      osc.start(now);
+      osc.stop(now + 0.50);
+    } catch {}
+  }
+
+  playAccessBeep(granted = true) {
+    if (!this._canPlayCue('accessBeep', 160) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const tones = granted ? [880, 1174.66] : [260, 210];
+      tones.forEach((freq, idx) => {
+        const osc = this._ctx.createOscillator();
+        const g = this._ctx.createGain();
+        osc.type = granted ? 'sine' : 'square';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        g.gain.setValueAtTime(0.12, now + idx * 0.11);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.10);
+        osc.connect(g);
+        g.connect(this._masterGain);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.11);
+      });
+    } catch {}
+  }
+
+  playPurchaseChime() {
+    if (!this._canPlayCue('purchase', 180) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      [1046.5, 1318.5, 1567.98].forEach((freq, idx) => {
+        const osc = this._ctx.createOscillator();
+        const g = this._ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        g.gain.setValueAtTime(0.13, now + idx * 0.065);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.14);
+        osc.connect(g);
+        g.connect(this._masterGain);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.15);
+      });
     } catch {}
   }
 

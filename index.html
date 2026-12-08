@@ -13,6 +13,7 @@
 <body>
   <main id="game-container" aria-label="Jogo 3D Luanda Capital">
     <canvas id="lc-canvas" aria-label="Cena 3D Talatona Vila Nobre"></canvas>
+    <div id="npc-labels-layer" class="npc-labels-layer" aria-hidden="true"></div>
 
     <header class="hud-brand">
       <div class="brand">LUANDA CAPITAL</div>
@@ -252,6 +253,11 @@
       <div id="hud-joystick-thumb" class="hud-joystick-thumb"></div>
     </div>
 
+    <button id="hud-interaction-prompt" class="hud-interaction-prompt" type="button" hidden>
+      <span class="prompt-key">E</span>
+      <span id="hud-interaction-label" class="prompt-label">Interagir</span>
+    </button>
+
     <!-- On-Foot Quick Pockets + Inventory Toggle + Proximity Vehicle Bar -->
     <section id="hud-onfoot-dock" class="hud-onfoot-dock" aria-label="Bolsos rápidos e interações">
       <div id="hud-vehicle-context" class="hud-vehicle-context" hidden>
@@ -288,106 +294,283 @@
 
     <!-- Contextual Driving HUD (Visible ONLY while entering / seated / exiting vehicle) -->
     <section id="vehicle-hud" class="vehicle-hud" aria-label="Painel de Condução Toyota Land Cruiser 200 V8" hidden>
-      <div class="veh-touch-left" aria-label="Direção tátil">
-        <button id="btn-veh-steer-left" class="veh-pedal-btn" type="button" aria-label="Virar à esquerda">◀</button>
-        <button id="btn-veh-steer-right" class="veh-pedal-btn" type="button" aria-label="Virar à direita">▶</button>
-      </div>
+      <!-- Top-Right Vertical Driving Mode Selector -->
+      <aside class="veh-mode-dock" aria-label="Modo de Condução">
+        <span class="veh-mode-kicker">MODO</span>
+        <button class="veh-mode-btn" type="button" data-drive-mode="Sport-" title="Modo Sport- (Suave até 240 km/h)">Sport-</button>
+        <button class="veh-mode-btn active" type="button" data-drive-mode="Comfort" title="Modo Comfort (Equilibrado até 280 km/h)">Comfort</button>
+        <button class="veh-mode-btn" type="button" data-drive-mode="Sport+" title="Modo Sport+ (Máximo até 500 km/h)">Sport+</button>
+        <button class="veh-mode-btn" type="button" data-drive-mode="SUV" title="Modo SUV (Suspensão elevada off-road)">SUV</button>
+      </aside>
 
-      <div class="veh-cluster">
-        <div class="veh-cluster-top">
-          <div class="veh-speed-box">
-            <span id="veh-speed-value" class="veh-speed-num">0</span>
-            <span class="veh-speed-unit">km/h</span>
+      <!-- Center-Left Instruments + Directional Arc + Fuel & Mechanical Bars -->
+      <div class="veh-gauges-cluster">
+        <div class="veh-signal-arc" aria-label="Indicadores de direção">
+          <button id="btn-veh-signal-left" class="veh-sig-btn" type="button" title="Pisca Esquerdo ([)" aria-label="Pisca Esquerdo">◀</button>
+          <span class="veh-signal-arc-line" aria-hidden="true"></span>
+          <button id="btn-veh-hazard" class="veh-sig-hazard" type="button" title="4 Piscas (X)" aria-label="4 Piscas">▲</button>
+          <span class="veh-signal-arc-line" aria-hidden="true"></span>
+          <button id="btn-veh-signal-right" class="veh-sig-btn" type="button" title="Pisca Direito (])" aria-label="Pisca Direito">▶</button>
+        </div>
+
+        <div class="veh-dials-row">
+          <!-- Large Speedometer (0–500 km/h) -->
+          <div class="veh-dial veh-dial-speed">
+            <svg viewBox="0 0 120 120" class="veh-dial-svg" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" class="veh-dial-bg"></circle>
+              <path d="M 22 92 A 46 46 0 1 1 98 92" class="veh-dial-arc-track"></path>
+              <path id="veh-speed-arc" d="M 22 92 A 46 46 0 1 1 98 92" class="veh-dial-arc-speed"></path>
+              <g id="veh-speed-needle" transform="rotate(-130 60 60)">
+                <line x1="60" y1="64" x2="60" y2="18" class="veh-needle"></line>
+                <circle cx="60" cy="60" r="5" class="veh-needle-cap"></circle>
+              </g>
+            </svg>
+            <div class="veh-dial-readout">
+              <span id="veh-speed-value" class="veh-speed-num">0</span>
+              <span class="veh-speed-unit">km/h</span>
+            </div>
           </div>
 
-          <div class="veh-telemetry-col">
-            <div class="veh-meta-row">
-              <span id="veh-gear-active" class="veh-gear-badge">P</span>
-              <span id="veh-engine-badge" class="veh-status-tag">DESLIGADO</span>
-              <span id="veh-drivetrain-badge" class="veh-status-tag">4H FULL</span>
+          <!-- Medium Tachometer (0–6500 RPM) -->
+          <div class="veh-dial veh-dial-rpm">
+            <svg viewBox="0 0 100 100" class="veh-dial-svg" aria-hidden="true">
+              <circle cx="50" cy="50" r="44" class="veh-dial-bg"></circle>
+              <path d="M 18 76 A 38 38 0 1 1 82 76" class="veh-dial-arc-track"></path>
+              <path id="veh-rpm-arc" d="M 18 76 A 38 38 0 1 1 82 76" class="veh-dial-arc-rpm"></path>
+              <g id="veh-rpm-needle" transform="rotate(-130 50 50)">
+                <line x1="50" y1="53" x2="50" y2="16" class="veh-needle veh-needle-rpm"></line>
+                <circle cx="50" cy="50" r="4" class="veh-needle-cap"></circle>
+              </g>
+            </svg>
+            <div class="veh-dial-readout">
+              <span id="veh-rpm-value" class="veh-rpm-text">0 RPM</span>
             </div>
             <div class="veh-rpm-track" aria-hidden="true">
               <div id="veh-rpm-bar" class="veh-rpm-fill"></div>
             </div>
-            <div class="veh-rpm-row">
-              <span id="veh-rpm-value" class="veh-rpm-text">0 RPM</span>
-              <span id="veh-lights-state" class="veh-lights-text">OFF</span>
+          </div>
+
+          <!-- Aux Telemetry Dial (Gear / Temp / Engine / 4WD) -->
+          <div class="veh-dial veh-dial-aux">
+            <svg viewBox="0 0 100 100" class="veh-dial-svg" aria-hidden="true">
+              <circle cx="50" cy="50" r="44" class="veh-dial-bg"></circle>
+            </svg>
+            <div class="veh-aux-content">
+              <span id="veh-gear-active" class="veh-gear-badge">P</span>
+              <span id="veh-engine-badge" class="veh-status-tag">DESLIGADO</span>
+              <span id="veh-drivetrain-badge" class="veh-status-tag">4H FULL</span>
+              <span id="veh-temp-value" class="veh-temp-tag">88°C · <em id="veh-lights-state">OFF</em></span>
             </div>
           </div>
 
-          <div class="veh-gear-strip" role="group" aria-label="Seletor de Caixa 8AT">
-            <button class="veh-gear-btn active" type="button" data-gear-mode="P">P</button>
-            <button class="veh-gear-btn" type="button" data-gear-mode="R">R</button>
-            <button class="veh-gear-btn" type="button" data-gear-mode="N">N</button>
-            <button class="veh-gear-btn" type="button" data-gear-mode="D">D</button>
-            <button class="veh-gear-btn" type="button" data-gear-mode="S">S</button>
+          <!-- Vertical Fuel & Mechanical Health Bars -->
+          <div class="veh-bars-col" aria-label="Combustível e Estado Mecânico">
+            <div class="veh-vbar-card" title="Combustível (%)">
+              <span class="veh-vbar-icon" aria-hidden="true">⛽</span>
+              <div class="veh-vbar-track">
+                <div id="veh-fuel-fill" class="veh-vbar-fill veh-vbar-fuel" style="height: 92%"></div>
+              </div>
+              <span id="veh-fuel-value" class="veh-vbar-pct">92%</span>
+            </div>
+            <div class="veh-vbar-card" title="Estado Mecânico (%)">
+              <span class="veh-vbar-icon" aria-hidden="true">🔧</span>
+              <div class="veh-vbar-track">
+                <div id="veh-health-fill" class="veh-vbar-fill veh-vbar-health" style="height: 100%"></div>
+              </div>
+              <span id="veh-health-value" class="veh-vbar-pct">100%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Cockpit Strip: Pedals (Left) + Ignition & H-Gear Selector (Center) + Camera & Exit (Right) -->
+      <div class="veh-bottom-deck">
+        <div class="veh-pedals-deck" aria-label="Pedais e Direção">
+          <div class="veh-steer-pair">
+            <button id="btn-veh-steer-left" class="veh-pedal-btn veh-steer-btn" type="button" aria-label="Virar à esquerda">◀</button>
+            <button id="btn-veh-steer-right" class="veh-pedal-btn veh-steer-btn" type="button" aria-label="Virar à direita">▶</button>
+          </div>
+          <button id="btn-veh-clutch" class="veh-pedal-slim veh-pedal-clutch" type="button" aria-label="Embraiagem (C)" title="Embraiagem (Tecla C)">
+            <span>EMB.</span>
+          </button>
+          <button id="btn-veh-brake" class="veh-pedal-slim veh-pedal-brake" type="button" aria-label="Travão / Marcha-atrás (S)" title="Travão (S)">
+            <span>TRAV.</span>
+          </button>
+          <button id="btn-veh-throttle" class="veh-pedal-wide veh-pedal-gas" type="button" aria-label="Acelerador (W)" title="Acelerador (W)">
+            <span class="veh-pedal-plate" aria-hidden="true">•••</span>
+            <span>ACELERAR</span>
+          </button>
+        </div>
+
+        <div class="veh-center-console-hud">
+          <button id="btn-veh-ignition" class="veh-ignition-dial" type="button" title="Ignição do Motor (I)" aria-label="Botão de Ignição">
+            <span class="veh-ign-ring"></span>
+            <span class="veh-ign-core">ENGINE<br>START</span>
+          </button>
+
+          <div class="veh-hgear-box" role="group" aria-label="Seletor de Caixa H">
+            <div class="veh-hgear-track">
+              <button class="veh-hgear-btn" type="button" data-gear-mode="D">D</button>
+              <button class="veh-hgear-btn" type="button" data-gear-mode="S">S</button>
+              <button class="veh-hgear-btn" type="button" data-gear-mode="M">M</button>
+              <button class="veh-hgear-btn" type="button" data-gear-mode="R">R</button>
+            </div>
+            <div class="veh-hgear-aux">
+              <button class="veh-hgear-sub active" type="button" data-gear-mode="P" title="Parqueamento (P)">P</button>
+              <button class="veh-hgear-sub" type="button" data-gear-mode="N" title="Ponto Morto (N)">N</button>
+              <button id="btn-veh-shift-up" class="veh-hgear-shift" type="button" title="Subir Mudança (Q)" hidden>+</button>
+              <button id="btn-veh-shift-down" class="veh-hgear-shift" type="button" title="Descer Mudança (Z)" hidden>−</button>
+            </div>
+          </div>
+
+          <div class="veh-aux-tools" role="toolbar" aria-label="Comandos auxiliares do veículo">
+            <button id="btn-veh-lights" class="veh-ctrl-btn" type="button" title="Faróis (L)">Faróis</button>
+            <button id="btn-veh-highbeam" class="veh-ctrl-btn" type="button" title="Máximos (K)">Máx.</button>
+            <button id="btn-veh-difflock" class="veh-ctrl-btn" type="button" title="4H Lock (U)">4H Lock</button>
+            <button id="btn-veh-horn" class="veh-ctrl-btn" type="button" title="Buzina (H)">Buzina</button>
+            <button id="btn-veh-handbrake" class="veh-ctrl-btn" type="button" title="Travão de mão (Espaço)">Travão Mão</button>
           </div>
         </div>
 
-        <div class="veh-controls-row" role="toolbar" aria-label="Sistemas do veículo">
-          <button id="btn-veh-ignition" class="veh-ctrl-btn" type="button" title="Ignição (I)">Ignição (I)</button>
-          <button id="btn-veh-lights" class="veh-ctrl-btn" type="button" title="Faróis (L)">Faróis (L)</button>
-          <button id="btn-veh-highbeam" class="veh-ctrl-btn" type="button" title="Máximos (K)">Máx. (K)</button>
-          <button id="btn-veh-signal-left" class="veh-ctrl-btn" type="button" title="Pisca Esq. ([)">◀ Pisca</button>
-          <button id="btn-veh-signal-right" class="veh-ctrl-btn" type="button" title="Pisca Dir. (])">Pisca ▶</button>
-          <button id="btn-veh-hazard" class="veh-ctrl-btn" type="button" title="4 Piscas (X)">4 Piscas</button>
-          <button id="btn-veh-difflock" class="veh-ctrl-btn" type="button" title="Bloqueio Central (U)">4H Lock</button>
-          <button id="btn-veh-horn" class="veh-ctrl-btn" type="button" title="Buzina (H)">Buzina</button>
-          <button id="btn-veh-camera" class="veh-ctrl-btn" type="button" title="Câmara (V)">Câmara</button>
-          <button id="btn-veh-exit" class="veh-ctrl-btn veh-ctrl-exit" type="button" title="Sair do veículo (E)">Sair (E)</button>
+        <div class="veh-right-dock">
+          <button id="btn-veh-camera" class="veh-cam-rect-btn" type="button" title="Alternar Câmara do Veículo (V)">
+            <span class="veh-cam-kicker">CÂMERA</span>
+            <span id="veh-camera-label" class="veh-cam-sub">Traseira Distante</span>
+          </button>
+          <button id="btn-veh-exit" class="veh-exit-btn" type="button" title="Sair do veículo (E)">SAIR (E)</button>
         </div>
-      </div>
-
-      <div class="veh-touch-right" aria-label="Pedais táteis">
-        <button id="btn-veh-handbrake" class="veh-pedal-btn veh-pedal-sm" type="button" aria-label="Travão de mão">P</button>
-        <button id="btn-veh-brake" class="veh-pedal-btn veh-pedal-brake" type="button" aria-label="Travão e marcha-atrás">TRAVAR</button>
-        <button id="btn-veh-throttle" class="veh-pedal-btn veh-pedal-gas" type="button" aria-label="Acelerador">ACEL.</button>
       </div>
     </section>
 
-    <!-- RPG Main Inventory, Lockable Quick Pockets & Physical-Gated Vehicle Trunk Modal -->
+    <!-- Store / Snack-Bar Purchase Modal (Currency: VL) -->
+    <div id="store-modal" class="store-modal" role="dialog" aria-modal="true" aria-label="Loja Comercial e Snack-Bar" hidden>
+      <div class="store-dialog">
+        <div class="world-map-header">
+          <div>
+            <div id="store-modal-title" class="char-drawer-title">Estabelecimento Comercial</div>
+            <div id="store-modal-meta" class="char-drawer-meta">Atendimento presencial · Moeda VL (Valores)</div>
+          </div>
+          <div class="store-header-right">
+            <div class="store-balance-chip">Saldo: <strong id="store-balance-vl">2 500 VL</strong></div>
+            <button id="btn-store-close" class="char-close-btn" type="button" aria-label="Fechar loja">×</button>
+          </div>
+        </div>
+        <div id="store-weight-status" class="store-weight-bar">Carga: 0.0 / 100 kg · Slots: 0/20</div>
+        <div id="store-items-list" class="store-items-grid"></div>
+      </div>
+    </div>
+
+    <!-- Residential Digital Metallic Security Panel Modal -->
+    <div id="security-panel-modal" class="security-modal" role="dialog" aria-modal="true" aria-label="Painel Digital de Segurança Residencial" hidden>
+      <div class="security-chassis">
+        <div class="sec-chassis-top">
+          <span class="sec-chassis-brand">TALATONA ACCESS · SEC-412</span>
+          <button id="btn-sec-close" class="char-close-btn" type="button" aria-label="Fechar painel de segurança">×</button>
+        </div>
+
+        <div class="sec-lcd-bezel">
+          <div id="sec-lcd-status" class="sec-lcd-status">INSIRA A SENHA DE ACESSO</div>
+          <div id="sec-lcd-pin" class="sec-lcd-pin">_ _ _ _</div>
+        </div>
+
+        <div class="sec-body-split">
+          <div class="sec-keypad" role="group" aria-label="Teclado numérico de acesso">
+            <button type="button" class="sec-key" data-sec-digit="1">1</button>
+            <button type="button" class="sec-key" data-sec-digit="2">2</button>
+            <button type="button" class="sec-key" data-sec-digit="5">5</button>
+            <button type="button" class="sec-key" data-sec-digit="6">6</button>
+            <button type="button" class="sec-key" data-sec-digit="9">9</button>
+            <button type="button" class="sec-key" data-sec-digit="7">7</button>
+            <button type="button" class="sec-key" data-sec-digit="4">4</button>
+            <button type="button" class="sec-key" data-sec-digit="8">8</button>
+            <button type="button" class="sec-key" data-sec-digit="3">3</button>
+            <button type="button" class="sec-key sec-key-zero" data-sec-digit="0">0</button>
+          </div>
+
+          <div class="sec-side-col">
+            <div id="sec-led-sensor" class="sec-led-sensor" data-led="idle" aria-label="Sensor LED de estado"></div>
+            <button id="btn-sec-bell" class="sec-bell-btn" type="button">TOCAR<br>CAMPAINHA</button>
+          </div>
+        </div>
+
+        <div class="sec-actions-row">
+          <button id="btn-sec-confirm" class="sec-confirm-btn" type="button">CONFIRMAR SENHA</button>
+          <button id="btn-sec-back" class="sec-back-btn" type="button">&lt;- BACK</button>
+        </div>
+
+        <div id="sec-owner-footer" class="sec-owner-footer">PROPRIEDADE PRIVADA DE "MORADOR"</div>
+      </div>
+    </div>
+
+    <!-- RPG Main Inventory (4x5 / 100kg), Lockable Quick Pockets & Physical Trunk (5x4 / 180kg) -->
     <div id="inventory-modal" class="inventory-modal" role="dialog" aria-modal="true" aria-label="Inventário do Jogador e Porta-Malas" hidden>
       <div class="inventory-dialog">
         <div class="world-map-header">
           <div>
             <div class="char-drawer-title">Inventário &amp; Gestão de Carga</div>
-            <div class="char-drawer-meta">Chaves verificadas no servidor · Porta-malas com acesso físico</div>
+            <div class="char-drawer-meta">Mochila 4×5 (100 kg) · Porta-malas 5×4 (180 kg) · Arraste para organizar</div>
           </div>
-          <button id="btn-inventory-close" class="char-close-btn" type="button" aria-label="Fechar inventário">×</button>
+          <div class="store-header-right">
+            <div class="store-balance-chip">Carteira: <strong id="inv-balance-vl">2 500 VL</strong></div>
+            <button id="btn-inventory-close" class="char-close-btn" type="button" aria-label="Fechar inventário">×</button>
+          </div>
+        </div>
+
+        <div id="inv-category-tabs" class="inv-category-tabs" role="tablist" aria-label="Filtrar por categoria">
+          <button type="button" class="inv-cat-tab active" data-inv-cat="all">TODOS</button>
+          <button type="button" class="inv-cat-tab" data-inv-cat="document">DOCUMENTOS</button>
+          <button type="button" class="inv-cat-tab" data-inv-cat="consumable">CONSUMÍVEIS</button>
+          <button type="button" class="inv-cat-tab" data-inv-cat="tool">FERRAMENTAS</button>
+          <button type="button" class="inv-cat-tab" data-inv-cat="key">CHAVES</button>
+          <button type="button" class="inv-cat-tab" data-inv-cat="other">OUTROS</button>
         </div>
 
         <div class="inventory-grid">
           <section class="inv-col">
             <div class="inv-col-head">
-              <span>Mochila do Jogador</span>
-              <strong id="inv-main-weight">0.00 / 30 kg</strong>
+              <span>Mochila (4×5 · 20 Slots)</span>
+              <strong id="inv-main-weight">0.00 / 100 kg</strong>
             </div>
-            <div id="inv-main-list" class="inv-list"></div>
+            <div class="inv-weight-track"><div id="inv-main-weight-bar" class="inv-weight-fill" style="width: 0%"></div></div>
+            <div id="inv-main-list" class="inv-slot-grid inv-grid-4x5"></div>
           </section>
 
           <section class="inv-col">
             <div class="inv-col-head">
               <span>Inspeção &amp; Ações</span>
-              <strong>Slot Rápido (🔒/🔓)</strong>
+              <strong>Bolsos Rápidos (1–5)</strong>
             </div>
             <div id="inv-inspector" class="inv-inspector"></div>
-            <div class="inv-subhead">5 Bolsos Rápidos</div>
+            <div class="inv-subhead">5 Bolsos Rápidos (🔒/🔓)</div>
             <div id="inv-modal-pockets" class="inv-modal-pockets"></div>
           </section>
 
           <section class="inv-col">
             <div id="trunk-cargo-panel" class="trunk-panel" hidden>
               <div class="inv-col-head">
-                <span>Porta-Malas · LC200 V8</span>
+                <span>Porta-Malas (5×4 · 20 Slots)</span>
                 <strong id="inv-trunk-weight">0.00 / 180 kg</strong>
               </div>
-              <div id="inv-trunk-list" class="inv-list"></div>
+              <div class="inv-weight-track"><div id="inv-trunk-weight-bar" class="inv-weight-fill inv-weight-trunk" style="width: 0%"></div></div>
+              <div id="inv-trunk-list" class="inv-slot-grid inv-grid-5x4"></div>
             </div>
             <div id="trunk-locked-notice" class="trunk-locked-notice">
               <div class="trunk-locked-title">Porta-Malas Inacessível</div>
               <p id="trunk-locked-reason" class="trunk-locked-reason">Aproxime-se da traseira com a tampa aberta.</p>
             </div>
           </section>
+        </div>
+
+        <!-- Custom In-DOM Delete Confirmation Overlay -->
+        <div id="inv-delete-confirm" class="inv-confirm-backdrop" role="alertdialog" aria-modal="true" hidden>
+          <div class="inv-confirm-card">
+            <div class="inv-confirm-title">Eliminar Item?</div>
+            <p id="inv-delete-msg" class="inv-confirm-msg">Tem a certeza que pretende eliminar este item permanentemente?</p>
+            <div class="inv-confirm-actions">
+              <button id="btn-inv-del-cancel" type="button" class="settings-action-btn">Cancelar</button>
+              <button id="btn-inv-del-confirm" type="button" class="settings-action-btn inv-danger-btn">Eliminar</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

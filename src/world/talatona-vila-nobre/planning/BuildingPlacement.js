@@ -28,6 +28,9 @@ export class FacilityBuilder {
     this.colliders = [];
     this.propColliders = [];
     this.walkableSurfaces = [];
+    this.interactiveStore = false;
+    this.dynamicDoorSpecs = [];
+    this.npcAttendantSpec = null;
   }
 
   _addRaw(geometry, localPos, localScale, material, localRot = [0, 0, 0], lod = 'primary') {
@@ -183,7 +186,7 @@ export class FacilityBuilder {
     const isAdminOrPolice = this.spec?.type === 'government_facility' || this.spec?.type === 'law_enforcement_facility';
     const doorType = isHospital ? 'hospital_door' : isAdminOrPolice ? 'institutional_door' : 'commercial_door';
 
-    DoorBuilder.buildDoor(this, {
+    const doorMetrics = DoorBuilder.buildDoor(this, {
       type: doorType,
       cx,
       y0,
@@ -194,13 +197,125 @@ export class FacilityBuilder {
       materials: this.m,
       geometry: this.g,
       frameMaterial: materialFrame,
-      doubleLeaf: true
+      doubleLeaf: true,
+      omitLeaves: Boolean(this.interactiveStore)
     });
+
+    if (this.interactiveStore && doorMetrics) {
+      this.dynamicDoorSpecs.push({
+        cx,
+        y0,
+        y1,
+        z,
+        width,
+        frameMaterial: materialFrame,
+        ...doorMetrics
+      });
+      // Piso cerâmico de entrada e iluminação de teto sem bloquear a passagem interior
+      this.box([cx, y0 + 0.02, z + 3.8], [width * 1.6, 0.04, 7.2], this.m.porcelain, { lod: 'detail' });
+      this.box([cx, y0 + h * 0.85, z + 3.8], [width * 1.15, 0.18, 0.24], this.m.ledWarm, { lod: 'detail' });
+      return doorMetrics;
+    }
 
     // Interior reception backdrop, porcelain floor & warm reception light visible behind entrance
     this.box([cx, y0 + 0.04, z + 3.8], [width * 1.6, 0.08, 7.2], this.m.porcelain, { lod: 'detail' });
     this.box([cx, y0 + 0.65, z + 3.2], [width * 0.8, 1.15, 0.9], this.m.wood, { lod: 'detail' });
     this.box([cx, y0 + h * 0.72, z + 4.4], [width * 1.15, 0.26, 0.24], this.m.ledWarm, { lod: 'detail' });
+    return doorMetrics;
+  }
+
+  /**
+   * Constrói interior caminhável para lojas, supermercados, bar e snack-bars:
+   * - Colisores segmentados nas paredes exteriores deixando a(s) abertura(s) de porta livres
+   * - Piso interior polido, prateleiras coloridas e balcão de atendimento
+   * - Especificação de posicionamento do NPC Atendente atrás do balcão
+   */
+  buildWalkableInterior({
+    xL,
+    xR,
+    zF,
+    zB,
+    yFloor,
+    wallTopY,
+    wt = 0.36,
+    doorOpenings = [], // [{ cx, width }]
+    counter = { cx: 0, cz: 6, width: 8, depth: 1.4, height: 1.12 },
+    aisles = [], // [{ cx, cz, width, depth, height, colorMat }]
+    npcSpec = null
+  }) {
+    const m = this.m;
+    const h = Math.max(3.2, wallTopY - yFloor);
+    const cy = yFloor + h * 0.5;
+    const wSpan = xR - xL;
+    const dSpan = zB - zF;
+
+    // 1. Piso interior e faixas luminosas de teto
+    this.box([(xL + xR) * 0.5, yFloor + 0.02, (zF + zB) * 0.5], [wSpan - wt * 2, 0.04, dSpan - wt * 2], m.porcelain, { lod: 'medium' });
+    this.box([(xL + xR) * 0.5, wallTopY - 0.35, (zF + zB) * 0.5], [wSpan * 0.55, 0.14, 0.36], m.ledWarm, { lod: 'detail' });
+
+    // 2. Paredes exteriores segmentadas (frente com aberturas exatas para passagem, trás, esquerda e direita)
+    const sortedDoors = [...doorOpenings]
+      .map(d => {
+        const innerW = d.width - 0.24;
+        const passW = innerW > 4.2 ? Math.min(3.4, innerW * 0.44) : innerW;
+        return { x0: d.cx - passW * 0.5, x1: d.cx + passW * 0.5 };
+      })
+      .sort((a, b) => a.x0 - b.x0);
+
+    let cursor = xL;
+    let segIdx = 0;
+    for (const op of sortedDoors) {
+      if (op.x0 > cursor + 0.2) {
+        const segW = op.x0 - cursor;
+        this.registerLocalCollider(`wall_f_${segIdx++}`, [cursor + segW * 0.5, cy, zF + wt * 0.5], [segW * 0.5, h * 0.5, wt * 0.5], 'building', ['solid', 'facility']);
+      }
+      cursor = Math.max(cursor, op.x1);
+    }
+    if (cursor < xR - 0.2) {
+      const segW = xR - cursor;
+      this.registerLocalCollider(`wall_f_${segIdx++}`, [cursor + segW * 0.5, cy, zF + wt * 0.5], [segW * 0.5, h * 0.5, wt * 0.5], 'building', ['solid', 'facility']);
+    }
+
+    this.registerLocalCollider('wall_b', [(xL + xR) * 0.5, cy, zB - wt * 0.5], [wSpan * 0.5, h * 0.5, wt * 0.5], 'building', ['solid', 'facility']);
+    this.registerLocalCollider('wall_l', [xL + wt * 0.5, cy, (zF + zB) * 0.5], [wt * 0.5, h * 0.5, dSpan * 0.5], 'building', ['solid', 'facility']);
+    this.registerLocalCollider('wall_r', [xR - wt * 0.5, cy, (zF + zB) * 0.5], [wt * 0.5, h * 0.5, dSpan * 0.5], 'building', ['solid', 'facility']);
+
+    // 3. Balcão de atendimento + faixa frontal iluminada
+    if (counter) {
+      const ch = counter.height ?? 1.12;
+      this.box([counter.cx, yFloor + ch * 0.5, counter.cz], [counter.width, ch, counter.depth], counter.material ?? m.marble, { lod: 'medium' });
+      this.box([counter.cx, yFloor + ch + 0.03, counter.cz], [counter.width + 0.14, 0.06, counter.depth + 0.16], m.wood, { lod: 'detail' });
+      this.box([counter.cx, yFloor + ch * 0.72, counter.cz - counter.depth * 0.5 - 0.03], [counter.width * 0.88, 0.12, 0.05], m.ledWarm, { lod: 'detail' });
+      this.registerLocalCollider('counter', [counter.cx, yFloor + ch * 0.5, counter.cz], [counter.width * 0.5, ch * 0.5, counter.depth * 0.5], 'furniture', ['solid', 'facility']);
+    }
+
+    // 4. Prateleiras / expositores coloridos com colisores próprios
+    const productPalette = [m.warningOrange, m.medicalGreen, m.hospitalBlue, m.gold, m.ledBlue, m.terracottaRoof];
+    for (let i = 0; i < aisles.length; i++) {
+      const a = aisles[i];
+      const ah = a.height ?? 2.1;
+      const shelfMat = a.material ?? m.graphite;
+      this.box([a.cx, yFloor + ah * 0.5, a.cz], [a.width, ah, a.depth], shelfMat, { lod: 'medium' });
+      // Fileiras coloridas de mercadorias visíveis nos dois lados da gôndola
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = yFloor + 0.48 + tier * 0.55;
+        const pMat = productPalette[(i + tier) % productPalette.length];
+        this.box([a.cx, ty, a.cz], [a.width + 0.06, 0.24, a.depth + 0.06], pMat, { lod: 'detail' });
+      }
+      this.registerLocalCollider(`aisle_${i}`, [a.cx, yFloor + ah * 0.5, a.cz], [a.width * 0.5, ah * 0.5, a.depth * 0.5], 'furniture', ['solid', 'facility']);
+    }
+
+    // 5. NPC Atendente atrás do balcão voltado para a entrada (-Z)
+    if (npcSpec) {
+      this.npcAttendantSpec = {
+        localX: npcSpec.localX ?? (counter?.cx ?? 0),
+        floorY: yFloor,
+        localZ: npcSpec.localZ ?? ((counter?.cz ?? 6) + (counter?.depth ?? 1.4) * 0.5 + 0.75),
+        localYaw: npcSpec.localYaw ?? Math.PI,
+        variant: npcSpec.variant ?? 'male',
+        skinTone: npcSpec.skinTone ?? 'castanho_medio'
+      };
+    }
   }
 
   serviceDoorX(cx, y0, y1, z, width = 1.6, options = {}) {
@@ -542,7 +657,10 @@ export class FacilityBuilder {
       exclusionBoxes: this.exclusionBoxes,
       colliders: this.colliders,
       propColliders: this.propColliders,
-      walkableSurfaces: this.walkableSurfaces
+      walkableSurfaces: this.walkableSurfaces,
+      interactiveStore: this.interactiveStore,
+      dynamicDoorSpecs: this.dynamicDoorSpecs,
+      npcAttendantSpec: this.npcAttendantSpec
     };
   }
 }

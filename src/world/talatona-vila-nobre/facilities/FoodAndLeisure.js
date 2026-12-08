@@ -29,6 +29,7 @@ export class FoodAndLeisure {
   // 1. Reference Bar: Miradouro Lounge Bar
   buildBar(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     // Parcel local X: [-128, +128], Z: [-96, +96]
@@ -71,10 +72,8 @@ export class FoodAndLeisure {
     b.wallZ(zF + wt, zB - wt, 0.44, 7.6, xL + wt / 2, wt, m.graphite);
     b.wallZ(zF + wt, zB - wt, 0.44, 7.6, xR - wt / 2, wt, m.graphite);
 
-    // Illuminated Interior Main Marble Bar Counter visible through Glazing + Roof Fascia
+    // Illuminated Interior Main Marble Bar Counter & Roof Fascia
     b.serviceDoorX(-14, 0.44, 2.8, zB - wt / 2, 1.8, { rotationY: Math.PI });
-    b.box([0, 1.05, 2], [18, 1.15, 2.2], m.marble);
-    b.box([0, 0.9, 0.85], [18, 0.22, 0.16], m.ledWarm, { lod: 'detail' });
     b.box([0, 8.0, 4], [44, 0.8, 28], m.black);
     b.box([0, 8.6, -9.8], [26, 0.42, 0.26], m.ledWarm, { lod: 'detail' });
 
@@ -86,19 +85,36 @@ export class FoodAndLeisure {
       b.plazaLampBollard(bx, -28, m.ledWarm);
     }
 
-    b.registerLocalCollider('lounge', [0, 4.2, 4], [21, 4.2, 13]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.44,
+      wallTopY: 7.6,
+      wt,
+      doorOpenings: [{ cx: 0, width: 8 }],
+      counter: { cx: 0, cz: 8.0, width: 14.0, depth: 1.6, height: 1.15, material: m.marble },
+      aisles: [
+        { cx: -12.0, cz: 2.0, width: 1.6, depth: 6.5, height: 1.7, material: m.wood },
+        { cx: 12.0, cz: 2.0, width: 1.6, depth: 6.5, height: 1.7, material: m.wood }
+      ],
+      npcSpec: { localX: 0, localZ: 9.6, variant: 'male' }
+    });
     return b.finalizeParcel();
   }
 
   // 2. Snack-Bar Urbano Contemporâneo: Snack-Bar Avenida 24
   buildUrbanSnackBar(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     // Parcel local X: [-57, +57], Z: [-96, +96]
     b.box([0, 0.03, -46], [102, 0.06, 54], m.paving);
     b.box([0, 0.16, 4], [28, 0.32, 18], m.concrete);
     b.walkableBox(0, 4, 28, 18, 0.32, 'plinth');
+    b.stepsX(3, -8.2, -5.0, 7.5, 0, 0.32, 2);
 
     const xL = -13, xR = 13, zF = -5, zB = 13, wt = 0.34;
     b.segmentedWallX(xL, xR, 0.32, 5.6, zF + wt / 2, wt, m.graphite, [
@@ -127,19 +143,35 @@ export class FoodAndLeisure {
 
     b.parkingLot(0, -48, 76, 32, { cols: 14, rows: 2, accessibleCount: 2 });
     b.planter(24, -6, 12, 6, true, 113);
-    b.registerLocalCollider('snackbar', [0, 3.2, 4], [14, 3.2, 10]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.32,
+      wallTopY: 5.6,
+      wt,
+      doorOpenings: [{ cx: 3, width: 6 }],
+      counter: { cx: -2.0, cz: 7.4, width: 8.0, depth: 1.35, height: 1.10, material: m.warningOrange },
+      aisles: [
+        { cx: 8.0, cz: 4.5, width: 1.4, depth: 6.0, height: 1.9, material: m.graphite }
+      ],
+      npcSpec: { localX: -2.0, localZ: 8.9, variant: 'male' }
+    });
     return b.finalizeParcel();
   }
 
   // 3. Snack-Bar Descontraído Tropical: Kiosque & Snack-Bar da Palmeira
   buildTropicalSnackBar(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     // Parcel local X: [-70, +70], Z: [-96, +96]
     b.box([0, 0.03, -46], [126, 0.06, 56], m.paving);
     b.box([0, 0.16, 2], [30, 0.32, 22], m.stone);
     b.walkableBox(0, 2, 30, 22, 0.32, 'plinth');
+    b.stepsX(4, -10.2, -7.0, 7.5, 0, 0.32, 2);
 
     // Timber & Cream Kiosk Pavilion + Open Wooden Serving Bar
     const xL = -14, xR = 14, zF = -7, zB = 11, wt = 0.34;
@@ -174,7 +206,21 @@ export class FoodAndLeisure {
     b.parkingLot(0, -48, 86, 34, { cols: 18, rows: 2, accessibleCount: 2 });
     b.planter(-34, -10, 18, 8, true, 114);
     b.planter(34, -10, 18, 8, true, 115);
-    b.registerLocalCollider('snackbar', [0, 3.0, 2], [15, 3.0, 11]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.32,
+      wallTopY: 5.2,
+      wt,
+      doorOpenings: [{ cx: 4, width: 6 }],
+      counter: { cx: -2.0, cz: 5.8, width: 8.5, depth: 1.35, height: 1.10, material: m.treatedWood },
+      aisles: [
+        { cx: 8.5, cz: 3.0, width: 1.4, depth: 6.0, height: 1.9, material: m.cream }
+      ],
+      npcSpec: { localX: -2.0, localZ: 7.3, variant: 'female' }
+    });
     return b.finalizeParcel();
   }
 

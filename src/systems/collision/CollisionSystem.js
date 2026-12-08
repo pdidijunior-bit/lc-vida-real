@@ -18,6 +18,7 @@ export class CollisionSystem {
     this.staticColliders = [];
     this.staticGrid = new Map();
     this._staticIds = new Set();
+    this._collidersById = new Map();
     this.walkableSurfaces = [];
     this.surfaceGrid = new Map();
     this._importedWorldSpace = false;
@@ -86,9 +87,21 @@ export class CollisionSystem {
     this.staticColliders.length = 0;
     this.staticGrid.clear();
     this._staticIds.clear();
+    this._collidersById.clear();
     this.walkableSurfaces.length = 0;
     this.surfaceGrid.clear();
     this._importedWorldSpace = false;
+  }
+
+  getCollider(id) {
+    return this._collidersById.get(id) ?? null;
+  }
+
+  setColliderEnabled(id, enabled) {
+    const col = this._collidersById.get(id);
+    if (!col) return false;
+    col.disabled = !enabled;
+    return true;
   }
 
   addStaticAABB(id, min, max, options = {}) {
@@ -103,9 +116,11 @@ export class CollisionSystem {
       material: options.material ?? PHYSICS_MATERIALS.WALL,
       tags: options.tags ?? ['solid'],
       cameraBlocks: options.cameraBlocks ?? true,
-      noStepUp: Boolean(options.noStepUp)
+      noStepUp: Boolean(options.noStepUp),
+      disabled: Boolean(options.disabled)
     };
     this.staticColliders.push(collider);
+    if (id) this._collidersById.set(id, collider);
     this._insertIntoGrid(this.staticGrid, collider, min[0], max[0], min[2], max[2]);
     return collider;
   }
@@ -133,9 +148,11 @@ export class CollisionSystem {
       material: options.material ?? PHYSICS_MATERIALS.WALL,
       tags: options.tags ?? ['solid'],
       cameraBlocks: options.cameraBlocks ?? true,
-      noStepUp: Boolean(options.noStepUp)
+      noStepUp: Boolean(options.noStepUp),
+      disabled: Boolean(options.disabled)
     };
     this.staticColliders.push(collider);
+    if (id) this._collidersById.set(id, collider);
     this._insertIntoGrid(this.staticGrid, collider, min[0], max[0], min[2], max[2]);
     return collider;
   }
@@ -159,9 +176,11 @@ export class CollisionSystem {
       material: options.material ?? PHYSICS_MATERIALS.CONCRETE,
       tags: options.tags ?? ['solid'],
       cameraBlocks: options.cameraBlocks ?? false,
-      noStepUp: Boolean(options.noStepUp)
+      noStepUp: Boolean(options.noStepUp),
+      disabled: Boolean(options.disabled)
     };
     this.staticColliders.push(collider);
+    if (id) this._collidersById.set(id, collider);
     this._insertIntoGrid(this.staticGrid, collider, min[0], max[0], min[2], max[2]);
     return collider;
   }
@@ -262,6 +281,7 @@ export class CollisionSystem {
   }
 
   _capsuleVsCollider(px, footY, pz, radius, height, col, allowStepUp, maxStepHeight) {
+    if (!col || col.disabled) return null;
     const yBottom = footY;
     const yTop = footY + height;
     if (yTop <= col.min[1] || yBottom >= col.max[1]) return null;
@@ -451,7 +471,7 @@ export class CollisionSystem {
     // Also allow standing cleanly on top of solid static colliders below feet
     for (let i = 0; i < nearby.length; i++) {
       const col = nearby[i];
-      if (col.noStepUp) continue;
+      if (!col || col.disabled || col.noStepUp) continue;
       if (px + radius * 0.6 < col.min[0] || px - radius * 0.6 > col.max[0]) continue;
       if (pz + radius * 0.6 < col.min[2] || pz - radius * 0.6 > col.max[2]) continue;
       const top = col.max[1];
@@ -508,6 +528,7 @@ export class CollisionSystem {
 
     for (let i = 0; i < candidates.length; i++) {
       const col = candidates[i];
+      if (!col || col.disabled) continue;
       if (cameraOnly && !col.cameraBlocks) continue;
       let hit = null;
       if (col.kind === SHAPE_TYPES.AABB) {

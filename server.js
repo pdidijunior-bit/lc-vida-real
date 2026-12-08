@@ -63,6 +63,26 @@ app.post('/api/inventory/use', (req, res) => {
   return res.status(result.status ?? 200).json(result);
 });
 
+app.post('/api/inventory/split', (req, res) => {
+  const result = store.splitItem(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
+app.post('/api/inventory/delete', (req, res) => {
+  const result = store.deleteItem(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
+app.post('/api/inventory/reorder', (req, res) => {
+  const result = store.reorderItem(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
+app.post('/api/store/purchase', (req, res) => {
+  const result = store.purchaseItem(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });

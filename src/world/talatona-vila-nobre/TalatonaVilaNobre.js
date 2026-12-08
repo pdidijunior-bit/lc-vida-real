@@ -36,6 +36,10 @@ import { UltraBoost } from '../../systems/boost/UltraBoost.js';
 import { VehicleManager } from '../../lc-vehicles/core/VehicleManager.js';
 import { VehicleEffectsManager } from '../../lc-vehicles/environment/VehicleEffectsManager.js';
 import { VehicleAudioEngine } from '../../lc-vehicles/audio/VehicleAudioEngine.js';
+import { StoreManager } from '../../systems/commerce/StoreManager.js';
+import { PropertySecurity } from '../../systems/security/PropertySecurity.js';
+import { GateController } from '../../systems/security/GateController.js';
+import { AccessManager } from '../../systems/security/AccessManager.js';
 
 export class TalatonaVilaNobre {
   static current = null;
@@ -63,6 +67,11 @@ export class TalatonaVilaNobre {
     this.vehicleEffects = null;
     this.vehicleAudio = null;
     this.vehicleManager = null;
+    this.storeManager = null;
+    this.propertySecurity = null;
+    this.gateController = null;
+    this.accessManager = null;
+    this._interactionModalOpen = false;
     this.collidersSummary = { staticCount: 0, walkableCount: 0 };
     this.spawnPoint = Object.freeze({ position: [-281.2, 0.14, -205.0], yaw: -2.72 });
     this.vehicleSpawnPoint = Object.freeze({ position: [-287.2, 0.0, -205.0], yaw: Math.PI });
@@ -244,6 +253,16 @@ export class TalatonaVilaNobre {
         this.vehicleAudio = null;
       }
 
+      // 10. Lojas Interativas, Portas Automáticas, Atendentes NPC & Segurança Residencial (412 Vivendas)
+      this.storeManager = new StoreManager(this.engine, this.collisionSystem, this.palette, this.vehicleAudio);
+      this.storeManager.registerFacilities(this.facilities);
+
+      this.propertySecurity = new PropertySecurity();
+      this.propertySecurity.registerLots(allLots, this.spawnPoint.position);
+      this.gateController = new GateController(this.engine, this.collisionSystem, this.palette, this.vehicleAudio);
+      this.gateController.registerLots(allLots);
+      this.accessManager = new AccessManager(this.propertySecurity, this.gateController);
+
       this.physicsWorld.step(this.physicsWorld.fixedDt);
       this.playerController.updateVisualInterpolation(1);
       this.playerRig.updateSkinning();
@@ -287,15 +306,31 @@ export class TalatonaVilaNobre {
     };
   }
 
+  setInteractionModalOpen(open) {
+    this._interactionModalOpen = Boolean(open);
+  }
+
+  getInteractionPrompt() {
+    return this.storeManager?.getActivePrompt?.() ?? this.accessManager?.getActivePrompt?.() ?? null;
+  }
+
   update(dt) {
     this.traffic.update(dt);
     this.lighting.update(dt);
     this.physicsWorld.update(dt);
     this.vehicleManager?.updateFrame(dt);
+    this.storeManager?.update(dt, this.playerController, this._interactionModalOpen);
+    this.accessManager?.update(dt, this.playerController, this.vehicleManager?.getActiveController?.());
   }
 
   dispose() {
     this.scaleGrid.hide();
+    this.storeManager?.dispose?.();
+    this.storeManager = null;
+    this.gateController?.dispose?.();
+    this.gateController = null;
+    this.accessManager = null;
+    this.propertySecurity = null;
     this.vehicleManager?.dispose?.();
     this.vehicleManager = null;
     this.vehicleEffects = null;

@@ -5,6 +5,9 @@ export const DEFAULT_KEY_MAP = Object.freeze({
   right: ['d', 'arrowright'],
   jump: [' ', 'space'],
   sprint: ['shift'],
+  clutch: ['c'],
+  shiftUp: ['q'],
+  shiftDown: ['z'],
   toggleCamera: ['v'],
   toggleDebug: ['f3', 'p'],
   toggleScaleGrid: ['g'],
@@ -29,6 +32,9 @@ export class InputManager {
     this.keys = new Set();
 
     this._virtualMove = [0, 0];
+    this._virtualThrottle = 0;
+    this._virtualBrake = 0;
+    this._virtualClutch = 0;
     this._virtualJump = false;
     this._virtualSprintToggle = false;
     this._virtualSprintHold = false;
@@ -48,6 +54,9 @@ export class InputManager {
     this._pendingIgnition = false;
     this._pendingDiffLock = false;
     this._pendingToggleInventory = false;
+    this._pendingShiftUp = false;
+    this._pendingShiftDown = false;
+    this._pendingQuickSlot = -1;
     this._pendingCanvasTap = null;
 
     this._cameraPointerId = null;
@@ -63,7 +72,7 @@ export class InputManager {
       return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
     };
 
-    this._matches = (key, list) => list.includes(key);
+    this._matches = (key, list) => list && list.includes(key);
 
     this._onKeyDown = e => {
       if (this._isTextInputFocused()) return;
@@ -80,6 +89,7 @@ export class InputManager {
         this._matches(key, this.keyMap.left) ||
         this._matches(key, this.keyMap.right) ||
         this._matches(key, this.keyMap.sprint) ||
+        this._matches(key, this.keyMap.clutch) ||
         this._matches(key, this.keyMap.horn)
       ) {
         this.keys.add(key);
@@ -115,6 +125,12 @@ export class InputManager {
         this._pendingDiffLock = true;
       } else if (this._matches(key, this.keyMap.toggleInventory)) {
         this._pendingToggleInventory = true;
+      } else if (this._matches(key, this.keyMap.shiftUp)) {
+        this._pendingShiftUp = true;
+      } else if (this._matches(key, this.keyMap.shiftDown)) {
+        this._pendingShiftDown = true;
+      } else if (key === '1' || key === '2' || key === '3' || key === '4' || key === '5') {
+        this._pendingQuickSlot = Number(key) - 1;
       }
     };
 
@@ -128,6 +144,11 @@ export class InputManager {
       this._cameraPointerId = null;
       this._virtualJump = false;
       this._virtualSprintHold = false;
+      this._virtualThrottle = 0;
+      this._virtualBrake = 0;
+      this._virtualClutch = 0;
+      this._virtualMove[0] = 0;
+      this._virtualMove[1] = 0;
     };
 
     this._onPointerDown = e => {
@@ -199,6 +220,22 @@ export class InputManager {
     this._virtualMove[1] = Math.max(-1, Math.min(1, y));
   }
 
+  setVirtualSteer(x) {
+    this._virtualMove[0] = Math.max(-1, Math.min(1, x));
+  }
+
+  setVirtualThrottle(val) {
+    this._virtualThrottle = Math.max(0, Math.min(1, val));
+  }
+
+  setVirtualBrake(val) {
+    this._virtualBrake = Math.max(0, Math.min(1, val));
+  }
+
+  setVirtualClutch(val) {
+    this._virtualClutch = Math.max(0, Math.min(1, val));
+  }
+
   setVirtualJump(down) {
     this._virtualJump = Boolean(down);
   }
@@ -232,6 +269,14 @@ export class InputManager {
     this._pendingDoorsInteract = true;
   }
 
+  requestShiftUp() {
+    this._pendingShiftUp = true;
+  }
+
+  requestShiftDown() {
+    this._pendingShiftDown = true;
+  }
+
   requestPointerLock() {
     if (!this.canvas?.requestPointerLock) return false;
     try {
@@ -247,6 +292,7 @@ export class InputManager {
   }
 
   _anyKeyDown(list) {
+    if (!list) return false;
     for (let i = 0; i < list.length; i++) {
       if (this.keys.has(list[i])) return true;
     }
@@ -262,16 +308,23 @@ export class InputManager {
       (this._anyKeyDown(this.keyMap.left) ? 1 : 0);
 
     let moveX = kbX + this._virtualMove[0];
-    let moveY = kbY + this._virtualMove[1];
+    let moveY = kbY + this._virtualMove[1] + this._virtualThrottle - this._virtualBrake;
     const mag = Math.hypot(moveX, moveY);
     if (mag > 1) {
       moveX /= mag;
       moveY /= mag;
     }
 
+    const kbThrottle = this._anyKeyDown(this.keyMap.forward) ? 1 : 0;
+    const kbBrake = this._anyKeyDown(this.keyMap.backward) ? 1 : 0;
+    const kbClutch = this._anyKeyDown(this.keyMap.clutch) ? 1 : 0;
+
     const command = {
       moveX,
       moveY,
+      throttle: Math.max(0, Math.min(1, Math.max(kbThrottle, this._virtualThrottle, Math.max(0, this._virtualMove[1])))),
+      brake: Math.max(0, Math.min(1, Math.max(kbBrake, this._virtualBrake, Math.max(0, -this._virtualMove[1])))),
+      clutch: Math.max(0, Math.min(1, Math.max(kbClutch, this._virtualClutch))),
       jump: this._anyKeyDown(this.keyMap.jump) || this._virtualJump,
       sprint: this._anyKeyDown(this.keyMap.sprint) || this._virtualSprintHold || this._virtualSprintToggle,
       horn: this._anyKeyDown(this.keyMap.horn),
@@ -292,6 +345,9 @@ export class InputManager {
       toggleIgnition: this._pendingIgnition,
       toggleDiffLock: this._pendingDiffLock,
       toggleInventory: this._pendingToggleInventory,
+      shiftUp: this._pendingShiftUp,
+      shiftDown: this._pendingShiftDown,
+      quickSlot: this._pendingQuickSlot,
       canvasTap: this._pendingCanvasTap
     };
 
@@ -312,6 +368,9 @@ export class InputManager {
     this._pendingIgnition = false;
     this._pendingDiffLock = false;
     this._pendingToggleInventory = false;
+    this._pendingShiftUp = false;
+    this._pendingShiftDown = false;
+    this._pendingQuickSlot = -1;
     this._pendingCanvasTap = null;
 
     return command;

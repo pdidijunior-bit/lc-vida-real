@@ -16,10 +16,16 @@ const REASON_LABELS = Object.freeze({
   target_pocket_occupied: 'O bolso rápido de destino já contém outro item.',
   no_available_pocket_slot: 'Todos os 5 bolsos rápidos estão ocupados ou bloqueados.',
   pocket_slot_locked: 'Slot bloqueado (🔒). Desbloqueie o cadeado antes de consumir.',
-  player_weight_limit_exceeded: 'Capacidade máxima de carga do jogador atingida (30 kg).',
+  player_weight_limit_exceeded: 'Capacidade máxima de carga do jogador atingida (100 kg).',
   trunk_weight_limit_exceeded: 'Capacidade máxima do porta-malas atingida (180 kg).',
-  main_inventory_full: 'Inventário principal cheio.',
-  trunk_full: 'Porta-malas cheio.'
+  main_inventory_full: 'Inventário principal cheio (20 slots).',
+  trunk_full: 'Porta-malas cheio (20 slots).',
+  insufficient_funds: 'Saldo insuficiente em Valores (VL).',
+  invalid_quantity: 'Quantidade inválida para esta operação.',
+  invalid_item: 'Artigo inválido ou indisponível.',
+  cannot_split: 'Este item ou contentor não permite divisão de pilha.',
+  cannot_delete_locked: 'Slot rápido bloqueado (🔒). Desbloqueie antes de eliminar.',
+  invalid_slot_index: 'Posição de slot inválida.'
 });
 
 export function formatSecurityReason(reason) {
@@ -175,6 +181,99 @@ export class ClientGameSession {
           source,
           instanceId,
           slotIndex
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async purchaseStoreItem({ facilityId, itemId, quantity = 1 }) {
+    try {
+      const data = await this._requestJson('/api/store/purchase', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          vehicleId: this.vehicleId,
+          facilityId,
+          itemId,
+          quantity
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async splitInventoryItem({ source, instanceId, splitQuantity, physicalContext = null }) {
+    try {
+      const data = await this._requestJson('/api/inventory/split', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          vehicleId: this.vehicleId,
+          source,
+          instanceId,
+          splitQuantity,
+          physicalContext
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async deleteInventoryItem({ source, instanceId, slotIndex = null, physicalContext = null }) {
+    try {
+      const data = await this._requestJson('/api/inventory/delete', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          vehicleId: this.vehicleId,
+          source,
+          instanceId,
+          slotIndex,
+          physicalContext
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async reorderInventorySlot({ from, to, instanceId, fromSlotIndex = null, targetSlotIndex = null, physicalContext = null }) {
+    try {
+      const data = await this._requestJson('/api/inventory/reorder', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          vehicleId: this.vehicleId,
+          from,
+          to,
+          instanceId,
+          fromSlotIndex,
+          targetSlotIndex,
+          physicalContext
         })
       });
       if (data.ok && data.snapshot) {

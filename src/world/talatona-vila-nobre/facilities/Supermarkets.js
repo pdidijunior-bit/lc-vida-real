@@ -44,6 +44,7 @@ export class Supermarkets {
   // 1. Mercado Kwanza (NE-Inner, Bold Warm Orange & White Portal Hypermarket, 92x54m)
   buildKwanza(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -58], [268, 0.06, 68], m.paving);
@@ -88,13 +89,31 @@ export class Supermarkets {
     b.planter(-118, -34, 18, 6, true, 90);
     b.planter(118, -34, 18, 6, true, 91);
 
-    b.registerLocalCollider('store', [0, 6.0, 6], [47, 6.0, 28]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.50,
+      wallTopY: 11.2,
+      wt,
+      doorOpenings: [{ cx: -6, width: 10 }, { cx: 6, width: 10 }],
+      counter: { cx: 0, cz: 22.0, width: 14.0, depth: 1.6, height: 1.12, material: m.warningOrange },
+      aisles: [
+        { cx: -28, cz: 3.0, width: 2.2, depth: 18.0, height: 2.3, material: m.graphite },
+        { cx: -14, cz: 3.0, width: 2.2, depth: 18.0, height: 2.3, material: m.graphite },
+        { cx: 14, cz: 3.0, width: 2.2, depth: 18.0, height: 2.3, material: m.graphite },
+        { cx: 28, cz: 3.0, width: 2.2, depth: 18.0, height: 2.3, material: m.graphite }
+      ],
+      npcSpec: { localX: 0, localZ: 23.6, variant: 'female' }
+    });
     return b.finalizeParcel();
   }
 
   // 2. SuperMais Angola (SE-Outer, Stepped Blue/Yellow Steel Hypermarket, 98x58m)
   buildSuperMais(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -58], [346, 0.06, 68], m.paving);
@@ -140,13 +159,31 @@ export class Supermarkets {
     b.parkingLot(74, -64, 136, 46, { cols: 28, rows: 2, accessibleCount: 4 });
     b.planter(0, -64, 10, 40, true, 92);
 
-    b.registerLocalCollider('store', [0, 6.4, 6], [50, 6.4, 30]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.50,
+      wallTopY: 11.8,
+      wt,
+      doorOpenings: [{ cx: -7, width: 11 }, { cx: 7, width: 11 }],
+      counter: { cx: 0, cz: 24.0, width: 15.0, depth: 1.6, height: 1.12, material: m.hospitalBlue },
+      aisles: [
+        { cx: -30, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.hospitalBlue },
+        { cx: -15, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.hospitalBlue },
+        { cx: 15, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.hospitalBlue },
+        { cx: 30, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.hospitalBlue }
+      ],
+      npcSpec: { localX: 0, localZ: 25.6, variant: 'male' }
+    });
     return b.finalizeParcel();
   }
 
   // 3. Nova Compra Hiper (NE-Outer, Terraced Timber & MedicalGreen Contemporary Hypermarket, 104x60m)
   buildNovaCompra(spec) {
     const b = new FacilityBuilder(this.engine, this.m, this.hierarchy, spec);
+    b.interactiveStore = true;
     const m = this.m;
 
     b.box([0, 0.03, -58], [344, 0.06, 68], m.paving);
@@ -194,7 +231,24 @@ export class Supermarkets {
     b.parkingLot(72, -64, 132, 46, { cols: 26, rows: 2, accessibleCount: 4 });
     b.planter(0, -64, 10, 40, true, 93);
 
-    b.registerLocalCollider('store', [0, 6.5, 6], [53, 6.5, 31]);
+    b.buildWalkableInterior({
+      xL,
+      xR,
+      zF,
+      zB,
+      yFloor: 0.50,
+      wallTopY: 12.2,
+      wt,
+      doorOpenings: [{ cx: -8, width: 12 }, { cx: 8, width: 12 }],
+      counter: { cx: 0, cz: 25.0, width: 16.0, depth: 1.6, height: 1.12, material: m.medicalGreen },
+      aisles: [
+        { cx: -32, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.treatedWood },
+        { cx: -16, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.treatedWood },
+        { cx: 16, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.treatedWood },
+        { cx: 32, cz: 3.0, width: 2.2, depth: 20.0, height: 2.3, material: m.treatedWood }
+      ],
+      npcSpec: { localX: 0, localZ: 26.6, variant: 'female' }
+    });
     return b.finalizeParcel();
   }
 

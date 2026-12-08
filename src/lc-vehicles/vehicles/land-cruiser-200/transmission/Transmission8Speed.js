@@ -16,23 +16,70 @@ export class Transmission8Speed {
     this.stallRatio = spec.transmission.torqueConverterStallRatio;
     this.shiftDuration = spec.transmission.shiftDurationSec;
 
-    this.mode = 'P'; // 'P' | 'R' | 'N' | 'D' | 'S'
+    this.mode = 'P'; // 'P' | 'R' | 'N' | 'D' | 'S' | 'M'
     this.lowRange = false;
     this.gear = 1; // 1..8
     this.isShifting = false;
     this.shiftTimer = 0;
     this.lockupRatio = 0;
     this._shiftCooldown = 0;
+    this.shiftBiasRpm = 0;
+    this.lastShiftBlockedReason = null;
   }
 
-  setMode(mode) {
-    if (!['P', 'R', 'N', 'D', 'S'].includes(mode)) return;
+  setMode(mode, forwardSpeedMps = null) {
+    if (!['P', 'R', 'N', 'D', 'S', 'M'].includes(mode)) return false;
+    if (Number.isFinite(forwardSpeedMps)) {
+      if (mode === 'R' && forwardSpeedMps > 2.5) {
+        this.lastShiftBlockedReason = 'shift_blocked_speed_reverse';
+        return false;
+      }
+      if ((mode === 'D' || mode === 'S' || mode === 'M') && forwardSpeedMps < -2.5) {
+        this.lastShiftBlockedReason = 'shift_blocked_speed_forward';
+        return false;
+      }
+      if (mode === 'P' && Math.abs(forwardSpeedMps) > 2.0) {
+        this.lastShiftBlockedReason = 'shift_blocked_speed_park';
+        return false;
+      }
+    }
+    this.lastShiftBlockedReason = null;
     if (this.mode !== mode) {
       this.mode = mode;
-      if (mode === 'D' || mode === 'S') {
+      if (mode === 'D' || mode === 'S' || mode === 'M') {
         this.gear = Math.max(1, Math.min(8, this.gear));
       }
     }
+    return true;
+  }
+
+  shiftUp() {
+    if (this.mode !== 'M') return false;
+    if (this.gear >= 8) return false;
+    this.gear++;
+    this.isShifting = true;
+    this.shiftTimer = 0;
+    this._shiftCooldown = 0.22;
+    return true;
+  }
+
+  shiftDown(engineRpm = 2000) {
+    if (this.mode !== 'M') return false;
+    if (this.gear <= 1) return false;
+    const ratioRatio = this.gears[this.gear - 2] / this.gears[this.gear - 1];
+    if (engineRpm * ratioRatio > 6050) {
+      this.lastShiftBlockedReason = 'downshift_overrev';
+      return false;
+    }
+    this.gear--;
+    this.isShifting = true;
+    this.shiftTimer = 0;
+    this._shiftCooldown = 0.22;
+    return true;
+  }
+
+  setShiftBiasRpm(bias) {
+    if (Number.isFinite(bias)) this.shiftBiasRpm = bias;
   }
 
   toggleLowRange() {
@@ -62,7 +109,7 @@ export class Transmission8Speed {
   /**
    * Computes automatic upshift/downshift schedule, lockup clutch & multiplied output torque.
    */
-  step(dt, { engineRpm, engineTorqueNm, throttle, wheelAvgAngularVel, vehicleSpeedMps }) {
+  step(dt, { engineRpm, engineTorqueNm, throttle, wheelAvgAngularVel, vehicleSpeedMps, clutchInput = 0 }) {
     if (this._shiftCooldown > 0) this._shiftCooldown = Math.max(0, this._shiftCooldown - dt);
 
     if (this.isShifting) {
@@ -78,9 +125,9 @@ export class Transmission8Speed {
     const wheelRpm = (wheelAvgAngularVel * 60) / (Math.PI * 2);
     const coupledEngineRpm = Math.abs(wheelRpm * totalRatio);
 
-    // Automatic shift logic in Drive / Sport
-    if ((this.mode === 'D' || this.mode === 'S') && !this.isShifting && this._shiftCooldown <= 0) {
-      const sportBias = this.mode === 'S' ? 450 : 0;
+    // Automatic shift logic in Drive / Sport (Manual 'M' holds gear unless driver shifts)
+    if ((this.mode === 'D' || this.mode === 'S') && !this.isShifting && this._shiftCooldown <= 0 && clutchInput < 0.35) {
+      const sportBias = (this.mode === 'S' ? 450 : 0) + this.shiftBiasRpm;
       const upshiftRpm = 2100 + throttle * 3450 + sportBias;
       const downshiftRpm = 1150 + throttle * 1450 + sportBias * 0.7;
 
@@ -109,23 +156,29 @@ export class Transmission8Speed {
       return { outputTorqueNm: 0, coupledEngineRpm: 0, lockupRatio: 0 };
     }
 
+    const clutchEngagement = Math.max(0, 1 - Math.max(0, Math.min(1, clutchInput)) * 1.15);
+
     // Torque converter fluid multiplication
     const speedRatio = engineRpm > 50 ? Math.min(1.0, coupledEngineRpm / engineRpm) : 0;
     const converterMult = 1 + (this.stallRatio - 1) * Math.max(0, 1 - speedRatio * 1.12);
 
     // Lockup clutch smoothly engages in gears 2-8 above ~18 km/h
-    const targetLockup = (this.mode === 'D' || this.mode === 'S') && this.gear >= 2 && Math.abs(vehicleSpeedMps) > 5.0 && !this.isShifting
-      ? Math.min(1, (Math.abs(vehicleSpeedMps) - 5.0) * 0.25)
+    const targetLockup = (this.mode === 'D' || this.mode === 'S' || this.mode === 'M') &&
+      this.gear >= 2 &&
+      Math.abs(vehicleSpeedMps) > 5.0 &&
+      !this.isShifting &&
+      clutchEngagement > 0.7
+      ? Math.min(1, (Math.abs(vehicleSpeedMps) - 5.0) * 0.25) * clutchEngagement
       : 0;
     this.lockupRatio += (targetLockup - this.lockupRatio) * Math.min(1, dt * 6);
 
     // Slight torque dip during planetary gear swap for crisp shift feel
     const shiftTorqueScale = this.isShifting ? 0.35 : 1.0;
-    const outputTorqueNm = engineTorqueNm * converterMult * this.getTotalRatio() * shiftTorqueScale;
+    const outputTorqueNm = engineTorqueNm * converterMult * this.getTotalRatio() * shiftTorqueScale * clutchEngagement;
 
     return {
       outputTorqueNm,
-      coupledEngineRpm,
+      coupledEngineRpm: coupledEngineRpm * clutchEngagement,
       lockupRatio: this.lockupRatio
     };
   }

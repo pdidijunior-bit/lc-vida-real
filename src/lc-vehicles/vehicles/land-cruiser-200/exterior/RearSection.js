@@ -34,13 +34,18 @@ export class RearSection {
       return [x, y, z];
     }, 0.042, true), paint);
 
-    // Lower satin-black rear skid valance & center hitch cover
-    add('bumper_valance', () => MeshBuilder.chamferedPrism(0.70, 0.052, 0.07, 0.02), cladding, [0, 0.355, -2.41]);
-    add('hitch_cover', () => MeshBuilder.box(0.18, 0.062, 0.025), cladding, [0, 0.39, -2.468], [0, 0, 0], 'medium');
+    // Lower satin-black rear skid valance, diffuser fins & center hitch cover
+    add('bumper_valance', () => MeshBuilder.chamferedPrism(0.74, 0.058, 0.075, 0.022), cladding, [0, 0.352, -2.415]);
+    add('hitch_cover', () => MeshBuilder.box(0.18, 0.064, 0.028), cladding, [0, 0.39, -2.468], [0, 0, 0], 'medium');
+    for (const fx of [-0.42, -0.24, 0.24, 0.42]) {
+      add(`diffuser_fin_${fx}`, () => MeshBuilder.box(0.022, 0.048, 0.055), dark, [fx, 0.33, -2.445], [0, 0, 0], 'detail');
+    }
 
-    // Upper bumper step protection sill pad
-    add('step_pad', () => MeshBuilder.box(0.68, 0.012, 0.065), cladding, [0, 0.712, -2.42], [0, 0, 0], 'medium');
-    add('step_pad_chrome', () => MeshBuilder.box(0.66, 0.008, 0.014), chrome, [0, 0.714, -2.46], [0, 0, 0], 'detail');
+    // Upper bumper step protection sill pad & 70th Anniversary badge accent
+    add('step_pad', () => MeshBuilder.box(0.70, 0.014, 0.068), cladding, [0, 0.712, -2.42], [0, 0, 0], 'medium');
+    add('step_pad_chrome', () => MeshBuilder.box(0.68, 0.008, 0.014), chrome, [0, 0.714, -2.46], [0, 0, 0], 'detail');
+    add('anniversary_70_badge', () => MeshBuilder.chamferedPrism(0.052, 0.022, 0.008, 0.003), mats.anniversaryCrimson ?? chrome, [-0.62, 0.92, -2.415], [0, 0, 0], 'detail');
+    add('anniversary_70_trim', () => MeshBuilder.box(0.058, 0.026, 0.005), mats.anniversaryBronze ?? chrome, [-0.62, 0.92, -2.412], [0, 0, 0], 'detail');
 
     // Outer wrap-around LED taillight pods on rear quarter corners
     for (const side of [-1, 1]) {

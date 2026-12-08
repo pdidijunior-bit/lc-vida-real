@@ -9,12 +9,29 @@ const CATEGORY_META = Object.freeze({
   utility: { glyph: '🧰', label: 'Equipamento' }
 });
 
+const ITEM_GLYPH_OVERRIDES = Object.freeze({
+  repair_kit: '🛠️',
+  adrenaline: '💉',
+  cigarette: '🚬',
+  soda_can: '🥤',
+  water_bottle: '💧'
+});
+
 function getItemGlyph(item) {
-  return CATEGORY_META[item?.category]?.glyph ?? '📦';
+  if (!item) return '📦';
+  return ITEM_GLYPH_OVERRIDES[item.itemId] ?? CATEGORY_META[item.category]?.glyph ?? '📦';
 }
 
 function getCategoryLabel(category) {
   return CATEGORY_META[category]?.label ?? 'Item';
+}
+
+function matchesCategoryFilter(item, filter) {
+  if (!item || filter === 'all') return true;
+  if (filter === 'other') {
+    return item.category !== 'document' && item.category !== 'consumable' && item.category !== 'tool' && item.category !== 'key';
+  }
+  return item.category === filter;
 }
 
 export class InventoryHUD {
@@ -36,20 +53,32 @@ export class InventoryHUD {
 
     this.modal = document.getElementById('inventory-modal');
     this.btnClose = document.getElementById('btn-inventory-close');
+    this.balanceVlEl = document.getElementById('inv-balance-vl');
+    this.categoryTabsEl = document.getElementById('inv-category-tabs');
     this.mainWeightEl = document.getElementById('inv-main-weight');
+    this.mainWeightBarEl = document.getElementById('inv-main-weight-bar');
     this.mainListEl = document.getElementById('inv-main-list');
     this.modalPocketsEl = document.getElementById('inv-modal-pockets');
     this.inspectorEl = document.getElementById('inv-inspector');
 
     this.trunkPanel = document.getElementById('trunk-cargo-panel');
     this.trunkWeightEl = document.getElementById('inv-trunk-weight');
+    this.trunkWeightBarEl = document.getElementById('inv-trunk-weight-bar');
     this.trunkListEl = document.getElementById('inv-trunk-list');
     this.trunkLockedBox = document.getElementById('trunk-locked-notice');
     this.trunkLockedReasonEl = document.getElementById('trunk-locked-reason');
 
+    this.deleteConfirmModal = document.getElementById('inv-delete-confirm');
+    this.deleteMsgEl = document.getElementById('inv-delete-msg');
+    this.btnDelCancel = document.getElementById('btn-inv-del-cancel');
+    this.btnDelConfirm = document.getElementById('btn-inv-del-confirm');
+
     this.toastEl = document.getElementById('hud-toast');
 
     this._selectedItem = null; // { container: 'main'|'pocket'|'trunk', instanceId, slotIndex }
+    this._activeCategory = 'all';
+    this._pendingDelete = null;
+    this._dragPayload = null;
     this._trunkModeActive = false;
     this._lastProximityKey = '';
     this._toastTimer = null;
@@ -99,9 +128,32 @@ export class InventoryHUD {
       });
     }
 
+    if (this.categoryTabsEl) {
+      const tabs = this.categoryTabsEl.querySelectorAll('[data-inv-cat]');
+      tabs.forEach(tab => {
+        this._listen(tab, 'click', () => {
+          this._activeCategory = tab.dataset.invCat || 'all';
+          tabs.forEach(t => t.classList.toggle('active', t === tab));
+          this.render();
+        });
+      });
+    }
+
+    this._listen(this.btnDelCancel, 'click', () => {
+      this._closeDeleteConfirm();
+    });
+
+    this._listen(this.btnDelConfirm, 'click', async () => {
+      await this._executePendingDelete();
+    });
+
     this._listen(window, 'keydown', e => {
-      if (e.key === 'Escape' && this.modal && !this.modal.hidden) {
-        this.setModalOpen(false);
+      if (e.key === 'Escape') {
+        if (this.deleteConfirmModal && !this.deleteConfirmModal.hidden) {
+          this._closeDeleteConfirm();
+        } else if (this.modal && !this.modal.hidden) {
+          this.setModalOpen(false);
+        }
       }
     });
 
@@ -137,6 +189,63 @@ export class InventoryHUD {
     });
   }
 
+  _openDeleteConfirm(target) {
+    if (!this.deleteConfirmModal) return;
+    this._pendingDelete = target;
+    if (this.deleteMsgEl) {
+      this.deleteMsgEl.textContent = `Eliminar "${target.item.name}" (${target.item.quantity}×) permanentemente? Esta ação não pode ser anulada.`;
+    }
+    this.deleteConfirmModal.hidden = false;
+  }
+
+  _closeDeleteConfirm() {
+    this._pendingDelete = null;
+    if (this.deleteConfirmModal) this.deleteConfirmModal.hidden = true;
+  }
+
+  async _executePendingDelete() {
+    const target = this._pendingDelete;
+    this._closeDeleteConfirm();
+    if (!target) return;
+    const physicalContext = target.container === 'trunk'
+      ? this.session.getTrunkPhysicalContext(this._vehicleController, this._playerController)
+      : null;
+    const res = await this.session.deleteInventoryItem({
+      source: target.container,
+      instanceId: target.item.instanceId,
+      slotIndex: target.slot?.index ?? null,
+      physicalContext
+    });
+    if (!res.ok) {
+      this.showToast(formatSecurityReason(res.reason), 'warn');
+    } else {
+      this._selectedItem = null;
+      this.showToast(`${target.item.name} eliminado.`, 'info');
+    }
+  }
+
+  async triggerQuickSlot(slotIndex) {
+    const snap = this.session.snapshot;
+    const slot = snap?.player?.quickPockets?.slots?.[slotIndex];
+    if (!slot?.item) return false;
+    if (slot.item.category === 'key') {
+      await this.onLockToggleRequest?.();
+      return true;
+    }
+    const res = await this.session.useItem({
+      source: 'pocket',
+      instanceId: slot.item.instanceId,
+      slotIndex: slot.index
+    });
+    if (!res.ok) {
+      this.showToast(formatSecurityReason(res.reason), 'warn');
+      return false;
+    }
+    this.onUseEffect?.(res.usedItem, res.consumed);
+    this.showToast(res.consumed ? `${slot.item.name} utilizado.` : `${slot.item.name} inspecionado.`, 'ok');
+    return true;
+  }
+
   showToast(message, tone = 'info') {
     if (!this.toastEl || !message) return;
     this.toastEl.textContent = message;
@@ -159,6 +268,7 @@ export class InventoryHUD {
       if (trunkMode) this._trunkModeActive = true;
     } else {
       this._trunkModeActive = false;
+      this._closeDeleteConfirm();
     }
     this.modal.hidden = !open;
     this.btnInventory?.classList.toggle('active', open);
@@ -184,7 +294,6 @@ export class InventoryHUD {
     const info = this.session.getVehicleProximityInfo(vehicleController, playerController);
     const trunkGate = this.session.canOpenTrunkInventory(vehicleController, playerController);
 
-    // Physical enforcement: if trunk mode was open and player moves away / closes tailgate / locks / enters vehicle, auto-dismiss trunk access immediately!
     if (this.isModalOpen() && this._trunkModeActive && !trunkGate.ok) {
       this._trunkModeActive = false;
       this.showToast(`Porta-malas fechado: ${formatSecurityReason(trunkGate.reason)}`, 'warn');
@@ -225,6 +334,57 @@ export class InventoryHUD {
     }
   }
 
+  async _handleDrop(targetContainer, targetSlotIndex) {
+    const drag = this._dragPayload;
+    this._dragPayload = null;
+    if (!drag || !drag.instanceId) return;
+    if (drag.container === targetContainer && drag.slotIndex === targetSlotIndex) return;
+
+    const physicalContext = drag.container === 'trunk' || targetContainer === 'trunk'
+      ? this.session.getTrunkPhysicalContext(this._vehicleController, this._playerController)
+      : null;
+
+    const res = await this.session.reorderInventorySlot({
+      from: drag.container,
+      to: targetContainer,
+      instanceId: drag.instanceId,
+      fromSlotIndex: drag.slotIndex,
+      targetSlotIndex,
+      physicalContext
+    });
+    if (!res.ok) {
+      this.showToast(formatSecurityReason(res.reason), 'warn');
+    } else {
+      this._selectedItem = { container: targetContainer, instanceId: drag.instanceId, slotIndex: targetSlotIndex };
+    }
+  }
+
+  _attachDragHandlers(el, container, slotIndex, item) {
+    if (item) {
+      el.draggable = true;
+      el.addEventListener('dragstart', e => {
+        this._dragPayload = { container, slotIndex, instanceId: item.instanceId };
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', item.instanceId);
+        }
+      });
+    }
+    el.addEventListener('dragover', e => {
+      if (!this._dragPayload) return;
+      e.preventDefault();
+      el.classList.add('drag-over');
+    });
+    el.addEventListener('dragleave', () => {
+      el.classList.remove('drag-over');
+    });
+    el.addEventListener('drop', async e => {
+      e.preventDefault();
+      el.classList.remove('drag-over');
+      await this._handleDrop(container, slotIndex);
+    });
+  }
+
   _buildPocketSlotElement(slot, compact = false) {
     const wrap = document.createElement('div');
     wrap.className = `pocket-slot${slot.item ? ' occupied' : ''}${slot.locked ? ' locked' : ''}`;
@@ -234,6 +394,10 @@ export class InventoryHUD {
       slot.item
     ) {
       wrap.classList.add('selected');
+    }
+
+    if (!compact) {
+      this._attachDragHandlers(wrap, 'pocket', slot.index, slot.item);
     }
 
     const bodyBtn = document.createElement('button');
@@ -270,21 +434,7 @@ export class InventoryHUD {
     bodyBtn.addEventListener('click', async () => {
       if (!slot.item) return;
       if (compact) {
-        if (slot.item.category === 'key') {
-          await this.onLockToggleRequest?.();
-          return;
-        }
-        const res = await this.session.useItem({
-          source: 'pocket',
-          instanceId: slot.item.instanceId,
-          slotIndex: slot.index
-        });
-        if (!res.ok) {
-          this.showToast(formatSecurityReason(res.reason), 'warn');
-        } else {
-          this.onUseEffect?.(res.usedItem, res.consumed);
-          this.showToast(res.consumed ? `${slot.item.name} utilizado.` : `${slot.item.name} inspecionado.`, 'ok');
-        }
+        await this.triggerQuickSlot(slot.index);
       } else {
         this._selectedItem = {
           container: 'pocket',
@@ -321,43 +471,53 @@ export class InventoryHUD {
     return wrap;
   }
 
-  _buildInventoryRow(item, container) {
+  _buildGridSlot(item, container, slotIndex, dimmed = false) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'inv-item-row';
-    if (this._selectedItem?.container === container && this._selectedItem?.instanceId === item.instanceId) {
+    btn.className = `inv-grid-slot${item ? ' occupied' : ''}${dimmed ? ' dimmed' : ''}`;
+    if (item && this._selectedItem?.container === container && this._selectedItem?.instanceId === item.instanceId) {
       btn.classList.add('active');
     }
 
-    const glyph = document.createElement('span');
-    glyph.className = 'inv-item-glyph';
-    glyph.textContent = getItemGlyph(item);
-    btn.appendChild(glyph);
+    this._attachDragHandlers(btn, container, slotIndex, item);
 
-    const info = document.createElement('div');
-    info.className = 'inv-item-info';
+    if (item) {
+      const totalW = (item.weightKg * (item.quantity || 1)).toFixed(2);
+      btn.title = `${item.name} ×${item.quantity} · ${totalW} kg`;
 
-    const title = document.createElement('div');
-    title.className = 'inv-item-title';
-    title.textContent = item.quantity > 1 ? `${item.name} ×${item.quantity}` : item.name;
-    info.appendChild(title);
+      const glyph = document.createElement('span');
+      glyph.className = 'inv-slot-glyph';
+      glyph.textContent = getItemGlyph(item);
+      btn.appendChild(glyph);
 
-    const meta = document.createElement('div');
-    meta.className = 'inv-item-meta';
-    const totalW = (item.weightKg * (item.quantity || 1)).toFixed(2);
-    meta.textContent = `${getCategoryLabel(item.category)} · ${totalW} kg`;
-    info.appendChild(meta);
+      const name = document.createElement('span');
+      name.className = 'inv-slot-name';
+      name.textContent = item.name;
+      btn.appendChild(name);
 
-    btn.appendChild(info);
+      const weight = document.createElement('span');
+      weight.className = 'inv-slot-weight';
+      weight.textContent = `${totalW} kg`;
+      btn.appendChild(weight);
 
-    btn.addEventListener('click', () => {
-      this._selectedItem = {
-        container,
-        instanceId: item.instanceId,
-        slotIndex: null
-      };
-      this.render();
-    });
+      if (item.quantity > 1) {
+        const qty = document.createElement('span');
+        qty.className = 'inv-slot-qty';
+        qty.textContent = `×${item.quantity}`;
+        btn.appendChild(qty);
+      }
+
+      btn.addEventListener('click', () => {
+        this._selectedItem = {
+          container,
+          instanceId: item.instanceId,
+          slotIndex
+        };
+        this.render();
+      });
+    } else {
+      btn.title = `Slot ${slotIndex + 1} (vazio)`;
+    }
 
     return btn;
   }
@@ -388,7 +548,7 @@ export class InventoryHUD {
     if (!found) {
       const empty = document.createElement('div');
       empty.className = 'inv-inspector-empty';
-      empty.textContent = 'Selecione um item da mochila, bolso rápido ou porta-malas para inspecionar e transferir.';
+      empty.textContent = 'Selecione um item ou arraste entre slots da mochila (4×5), bolsos rápidos (1–5) e porta-malas (5×4).';
       this.inspectorEl.appendChild(empty);
       return;
     }
@@ -407,7 +567,7 @@ export class InventoryHUD {
 
     const stats = document.createElement('div');
     stats.className = 'inv-inspector-stats';
-    stats.textContent = `Categoria: ${getCategoryLabel(item.category)} · Peso total: ${(item.weightKg * item.quantity).toFixed(2)} kg · Origem: ${
+    stats.textContent = `Categoria: ${getCategoryLabel(item.category)} · Qtd: ${item.quantity} · Peso: ${(item.weightKg * item.quantity).toFixed(2)} kg · Origem: ${
       container === 'main' ? 'Mochila' : container === 'pocket' ? `Bolso ${slot.index + 1}` : 'Porta-Malas'
     }`;
     this.inspectorEl.appendChild(stats);
@@ -419,7 +579,11 @@ export class InventoryHUD {
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
       useBtn.className = 'settings-action-btn settings-action-primary';
-      useBtn.textContent = item.category === 'key' ? 'Usar Chave (Trancar / Destrancar)' : 'Usar / Aplicar';
+      useBtn.textContent = item.category === 'key'
+        ? 'Usar Chave (Trancar / Destrancar)'
+        : item.itemId === 'repair_kit'
+          ? 'Aplicar Kit de Reparo no LC200'
+          : 'Usar / Consumir';
       useBtn.addEventListener('click', async () => {
         if (item.category === 'key') {
           await this.onLockToggleRequest?.();
@@ -434,11 +598,46 @@ export class InventoryHUD {
           this.showToast(formatSecurityReason(res.reason), 'warn');
         } else {
           this.onUseEffect?.(res.usedItem, res.consumed);
-          this.showToast(res.consumed ? `${item.name} consumido.` : `${item.name} ativado.`, 'ok');
+          this.showToast(res.consumed ? `${item.name} utilizado.` : `${item.name} ativado.`, 'ok');
           if (res.consumed && res.usedItem.quantity <= 1) this._selectedItem = null;
         }
       });
       actions.appendChild(useBtn);
+    }
+
+    if ((container === 'main' || container === 'trunk') && item.quantity > 1) {
+      const splitRow = document.createElement('div');
+      splitRow.className = 'inv-split-row';
+      const splitInput = document.createElement('input');
+      splitInput.type = 'number';
+      splitInput.className = 'inv-split-input';
+      splitInput.min = '1';
+      splitInput.max = String(item.quantity - 1);
+      splitInput.value = String(Math.max(1, Math.floor(item.quantity / 2)));
+
+      const splitBtn = document.createElement('button');
+      splitBtn.type = 'button';
+      splitBtn.className = 'settings-action-btn';
+      splitBtn.textContent = 'Dividir Pilha';
+      splitBtn.addEventListener('click', async () => {
+        const qty = Number(splitInput.value);
+        const physicalContext = container === 'trunk'
+          ? this.session.getTrunkPhysicalContext(this._vehicleController, this._playerController)
+          : null;
+        const res = await this.session.splitInventoryItem({
+          source: container,
+          instanceId: item.instanceId,
+          splitQuantity: qty,
+          physicalContext
+        });
+        if (!res.ok) {
+          this.showToast(formatSecurityReason(res.reason), 'warn');
+        } else {
+          this.showToast(`Pilha dividida (${qty}× separado).`, 'ok');
+        }
+      });
+      splitRow.append(splitInput, splitBtn);
+      actions.appendChild(splitRow);
     }
 
     if (container !== 'pocket') {
@@ -526,14 +725,48 @@ export class InventoryHUD {
       actions.appendChild(toTrunkBtn);
     }
 
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'settings-action-btn inv-danger-btn';
+    deleteBtn.textContent = 'Eliminar Item';
+    deleteBtn.disabled = container === 'pocket' && Boolean(slot?.locked);
+    if (container === 'pocket' && slot?.locked) {
+      deleteBtn.title = 'Desbloqueie o bolso rápido primeiro (🔒)';
+    }
+    deleteBtn.addEventListener('click', () => {
+      this._openDeleteConfirm(found);
+    });
+    actions.appendChild(deleteBtn);
+
     this.inspectorEl.appendChild(actions);
+  }
+
+  _renderContainerGrid(listEl, items, maxSlots, container) {
+    if (!listEl) return;
+    listEl.replaceChildren();
+    const bySlot = new Map();
+    const fallbackQueue = [];
+    for (const item of items) {
+      if (Number.isInteger(item.slotIndex) && item.slotIndex >= 0 && item.slotIndex < maxSlots && !bySlot.has(item.slotIndex)) {
+        bySlot.set(item.slotIndex, item);
+      } else {
+        fallbackQueue.push(item);
+      }
+    }
+    for (let s = 0; s < maxSlots; s++) {
+      let item = bySlot.get(s) ?? null;
+      if (!item && fallbackQueue.length > 0) {
+        item = fallbackQueue.shift();
+      }
+      const dimmed = Boolean(item && !matchesCategoryFilter(item, this._activeCategory));
+      listEl.appendChild(this._buildGridSlot(item, container, s, dimmed));
+    }
   }
 
   render() {
     const snap = this.session.snapshot;
     if (!snap) return;
 
-    // 1. Always render quick pocket bar on foot
     if (this.quickPocketStrip) {
       this.quickPocketStrip.replaceChildren();
       for (const slot of snap.player.quickPockets.slots) {
@@ -545,24 +778,19 @@ export class InventoryHUD {
 
     const trunkGate = this.session.canOpenTrunkInventory(this._vehicleController, this._playerController);
 
-    // 2. Main Inventory
+    if (this.balanceVlEl) {
+      this.balanceVlEl.textContent = `${Number(snap.player.balanceVL ?? 0).toLocaleString('pt-PT')} VL`;
+    }
+
     if (this.mainWeightEl) {
       this.mainWeightEl.textContent = `${snap.player.carriedWeightKg.toFixed(2)} / ${snap.player.maxWeightKg.toFixed(0)} kg · ${snap.player.mainInventory.items.length}/${snap.player.mainInventory.maxSlots}`;
     }
-    if (this.mainListEl) {
-      this.mainListEl.replaceChildren();
-      for (const item of snap.player.mainInventory.items) {
-        this.mainListEl.appendChild(this._buildInventoryRow(item, 'main'));
-      }
-      if (snap.player.mainInventory.items.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'inv-empty';
-        empty.textContent = 'Mochila vazia.';
-        this.mainListEl.appendChild(empty);
-      }
+    if (this.mainWeightBarEl) {
+      const pct = Math.max(0, Math.min(100, (snap.player.carriedWeightKg / Math.max(1, snap.player.maxWeightKg)) * 100));
+      this.mainWeightBarEl.style.width = `${pct.toFixed(1)}%`;
     }
+    this._renderContainerGrid(this.mainListEl, snap.player.mainInventory.items, snap.player.mainInventory.maxSlots, 'main');
 
-    // 3. Modal 5-slot Quick Pockets
     if (this.modalPocketsEl) {
       this.modalPocketsEl.replaceChildren();
       for (const slot of snap.player.quickPockets.slots) {
@@ -570,7 +798,6 @@ export class InventoryHUD {
       }
     }
 
-    // 4. Physical-Gated Vehicle Trunk Cargo
     if (this.trunkPanel && this.trunkLockedBox) {
       this.trunkPanel.hidden = !trunkGate.ok;
       this.trunkLockedBox.hidden = trunkGate.ok;
@@ -578,24 +805,16 @@ export class InventoryHUD {
         if (this.trunkWeightEl) {
           this.trunkWeightEl.textContent = `${snap.vehicle.trunk.currentWeightKg.toFixed(2)} / ${snap.vehicle.trunk.maxWeightKg.toFixed(0)} kg · ${snap.vehicle.trunk.items.length}/${snap.vehicle.trunk.maxSlots}`;
         }
-        if (this.trunkListEl) {
-          this.trunkListEl.replaceChildren();
-          for (const item of snap.vehicle.trunk.items) {
-            this.trunkListEl.appendChild(this._buildInventoryRow(item, 'trunk'));
-          }
-          if (snap.vehicle.trunk.items.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'inv-empty';
-            empty.textContent = 'Porta-malas vazio.';
-            this.trunkListEl.appendChild(empty);
-          }
+        if (this.trunkWeightBarEl) {
+          const pct = Math.max(0, Math.min(100, (snap.vehicle.trunk.currentWeightKg / Math.max(1, snap.vehicle.trunk.maxWeightKg)) * 100));
+          this.trunkWeightBarEl.style.width = `${pct.toFixed(1)}%`;
         }
+        this._renderContainerGrid(this.trunkListEl, snap.vehicle.trunk.items, snap.vehicle.trunk.maxSlots, 'trunk');
       } else if (this.trunkLockedReasonEl) {
         this.trunkLockedReasonEl.textContent = formatSecurityReason(trunkGate.reason);
       }
     }
 
-    // 5. Item Inspector
     this._renderInspector(snap, trunkGate);
   }
 

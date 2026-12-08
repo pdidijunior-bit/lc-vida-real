@@ -20,6 +20,7 @@ export class LCEngine {
     this.materials = new MaterialLibrary();
     this.objects = [];
     this.dynamicObjects = [];
+    this.worldDynamicObjects = [];
     this.vehicleObjects = [];
     this.debugLines = null;
     this.systems = [];
@@ -102,6 +103,23 @@ export class LCEngine {
     return true;
   }
 
+  addWorldDynamicObject(object) {
+    if (!object?.geometry || !object?.material) {
+      throw new TypeError('Objeto dinâmico de mundo exige geometria e material.');
+    }
+    if (!this.worldDynamicObjects.includes(object)) {
+      this.worldDynamicObjects.push(object);
+    }
+    return object;
+  }
+
+  removeWorldDynamicObject(object) {
+    const i = this.worldDynamicObjects.indexOf(object);
+    if (i < 0) return false;
+    this.worldDynamicObjects.splice(i, 1);
+    return true;
+  }
+
   setDebugLines(lines) {
     this.debugLines = lines && lines.length ? lines : null;
   }
@@ -148,7 +166,8 @@ export class LCEngine {
       camPos,
       this.dynamicObjects,
       this.debugLines,
-      this.vehicleObjects
+      this.vehicleObjects,
+      this.worldDynamicObjects
     );
   }
 
@@ -232,6 +251,7 @@ export class LCEngine {
     this.renderer.dispose();
     this.objects.length = 0;
     this.dynamicObjects.length = 0;
+    this.worldDynamicObjects.length = 0;
     this.vehicleObjects.length = 0;
     this.debugLines = null;
     this.systems.length = 0;

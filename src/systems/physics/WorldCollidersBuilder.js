@@ -174,9 +174,10 @@ export class WorldCollidersBuilder {
       addWallOBB('wall_f2', (-3.0 + 5.0) / 2, 1.0, -23.85, (5.0 - -3.0) / 2, 1.0, 0.16, true);
       addWallOBB('wall_f3', (13.2 + 27.35) / 2, 1.0, -23.85, (27.35 - 13.2) / 2, 1.0, 0.16, true);
 
-      // Closed pedestrian & vehicle gates (solid barrier matching visual gate meshes)
+      // Closed pedestrian & dual-leaf vehicle gates (gate_ped remains static; gate_veh_l/r open sequentially via GateController)
       addWallOBB('gate_ped', -4.4, 0.95, -23.80, 1.35, 0.95, 0.12, false);
-      addWallOBB('gate_veh', 9.1, 0.95, -23.80, 4.05, 0.95, 0.12, false);
+      addWallOBB('gate_veh_l', 7.1, 0.95, -23.80, 2.02, 0.95, 0.12, false);
+      addWallOBB('gate_veh_r', 11.1, 0.95, -23.80, 2.02, 0.95, 0.12, false);
 
       // Freestanding pedestal mailbox outside front wall
       if (lot.mailbox?.style === 'pedestal_modern' && lot.mailbox.localPosition) {

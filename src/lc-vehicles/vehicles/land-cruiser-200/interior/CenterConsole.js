@@ -60,7 +60,7 @@ export class CenterConsole {
       maxDistSq: 2500
     });
 
-    const GEAR_ANGLES = { P: 0.24, R: 0.10, N: 0.0, D: -0.14, S: -0.24 };
+    const GEAR_ANGLES = { P: 0.24, R: 0.10, N: 0.0, D: -0.14, S: -0.24, M: -0.18 };
     let currentPitch = GEAR_ANGLES.P;
 
     return {

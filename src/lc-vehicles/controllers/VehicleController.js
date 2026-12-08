@@ -2,6 +2,21 @@ import { VehiclePhysics } from '../physics/VehiclePhysics.js';
 import { VehicleInteractionSystem } from '../interactions/VehicleInteractionSystem.js';
 import { CharacterVehicleAdapter } from '../character-integration/CharacterVehicleAdapter.js';
 import { VehicleCameraRig } from './VehicleCameraRig.js';
+import { gameEventBus } from '../../core/EventBus.js';
+
+export const VEHICLE_OCCUPANCY_STATES = Object.freeze({
+  ON_FOOT: 'ON_FOOT',
+  ENTERING_VEHICLE: 'ENTERING_VEHICLE',
+  IN_VEHICLE: 'IN_VEHICLE',
+  EXITING_VEHICLE: 'EXITING_VEHICLE'
+});
+
+const ADAPTER_TO_OCCUPANCY = Object.freeze({
+  on_foot: VEHICLE_OCCUPANCY_STATES.ON_FOOT,
+  entering: VEHICLE_OCCUPANCY_STATES.ENTERING_VEHICLE,
+  seated: VEHICLE_OCCUPANCY_STATES.IN_VEHICLE,
+  exiting: VEHICLE_OCCUPANCY_STATES.EXITING_VEHICLE
+});
 
 /**
  * High-Level Orchestrator for a single drivable LC-VEHICLES instance.
@@ -29,12 +44,17 @@ export class VehicleController {
       this.collisionSystem
     );
     this.cameraRig = new VehicleCameraRig(vehicle, this.physics, this.characterAdapter);
+    this._lastOccupancy = VEHICLE_OCCUPANCY_STATES.ON_FOOT;
 
     // Ensure walking player cannot pass through the closed SUV, disabled during entry/driving/exit
     this.physics.setPlayerExclusion(
       this.playerController,
       () => this.characterAdapter.isExcludedFromExternalCollision()
     );
+  }
+
+  getOccupancyState() {
+    return ADAPTER_TO_OCCUPANCY[this.characterAdapter.state] ?? VEHICLE_OCCUPANCY_STATES.ON_FOOT;
   }
 
   setPlayerController(playerController) {
@@ -69,15 +89,105 @@ export class VehicleController {
     return this._authorized !== false;
   }
 
+  setDrivingMode(modeId) {
+    if (!this.isControllingVehicle()) return null;
+    const profile = this.physics.setDrivingMode(modeId);
+    this.audioEngine?.playGearShift?.();
+    gameEventBus.emit('vehicle:modeChanged', { mode: profile.id, profile });
+    return profile;
+  }
+
+  cycleCameraMode() {
+    if (!this.isControllingVehicle()) return null;
+    const mode = this.cameraRig.cycleCameraMode();
+    gameEventBus.emit('vehicle:cameraChanged', { mode, label: this.cameraRig.getModeLabel() });
+    return mode;
+  }
+
   setGearMode(mode) {
-    if (!this.isAuthorized() || this.isLocked()) return false;
-    this.vehicle.powertrain.transmission.setMode(mode);
+    if (!this.isControllingVehicle() || !this.isAuthorized() || this.isLocked()) return false;
+    const ok = this.vehicle.powertrain.transmission.setMode(mode, this.physics.state.forwardSpeedMps);
+    if (!ok) {
+      this.audioEngine?.playStarterFault?.();
+      this.onShiftBlocked?.(this.vehicle.powertrain.transmission.lastShiftBlockedReason);
+      return false;
+    }
+    this.audioEngine?.playGearShift?.();
     if (mode === 'P') {
       this.vehicle.powertrain.brakes.setParkingBrake(true);
     } else {
       this.vehicle.powertrain.brakes.setParkingBrake(false);
     }
     return true;
+  }
+
+  shiftUp() {
+    if (!this.isControllingVehicle()) return false;
+    const ok = this.vehicle.powertrain.transmission.shiftUp();
+    if (ok) this.audioEngine?.playGearShift?.();
+    return ok;
+  }
+
+  shiftDown() {
+    if (!this.isControllingVehicle()) return false;
+    const ok = this.vehicle.powertrain.transmission.shiftDown(this.vehicle.powertrain.engine.rpm);
+    if (ok) this.audioEngine?.playGearShift?.();
+    else this.audioEngine?.playStarterFault?.();
+    return ok;
+  }
+
+  repairVehicle(amountPct = 45) {
+    const health = this.vehicle.powertrain.engine.repair(amountPct);
+    this.audioEngine?.playPurchaseChime?.();
+    gameEventBus.emit('vehicle:repaired', { mechanicalHealthPct: health });
+    return health;
+  }
+
+  refuelVehicle(amountPct = 100) {
+    const fuel = this.vehicle.powertrain.engine.refuel(amountPct);
+    gameEventBus.emit('vehicle:refueled', { fuelPct: fuel });
+    return fuel;
+  }
+
+  getTelemetry() {
+    const phys = this.physics.state;
+    const pt = this.vehicle.powertrain;
+    const eng = pt.engine;
+    const tx = pt.transmission;
+    const drive = pt.drivetrain;
+    const lighting = this.vehicle.lighting;
+    const speedKmh = Math.abs(phys.speedMps) * 3.6;
+
+    return {
+      occupancyState: this.getOccupancyState(),
+      drivingMode: this.physics.drivingMode,
+      speedMps: phys.speedMps,
+      speedKmh,
+      rpm: eng.rpm,
+      redlineRpm: eng.redlineRpm,
+      gearMode: tx.mode,
+      gear: tx.gear,
+      gearLabel: tx.getGearLabel(),
+      engineState: eng.state,
+      faultReason: eng.faultReason,
+      coolantTempC: eng.coolantTempC,
+      fuelPct: eng.fuelPct,
+      mechanicalHealthPct: eng.mechanicalHealthPct,
+      centerDiffLocked: Boolean(drive.centerDiffLocked),
+      lowRange: Boolean(tx.lowRange),
+      parkingBrake: Boolean(pt.brakes.parkingBrake),
+      absActive: Boolean(pt.brakes.absActive),
+      lightsMode: lighting?.mode ?? 'off',
+      leftIndicator: Boolean(lighting?.leftIndicator),
+      rightIndicator: Boolean(lighting?.rightIndicator),
+      hazard: Boolean(lighting?.hazard),
+      cameraMode: this.cameraRig.cameraMode,
+      cameraModeLabel: this.cameraRig.getModeLabel(),
+      throttle: this.physics.controls.throttle,
+      brake: this.physics.controls.brake,
+      clutch: this.physics.controls.clutch,
+      topSpeedCapKmh: Math.round((eng.topSpeedTargetMps ?? (280 / 3.6)) * 3.6)
+    };
   }
 
   /**
@@ -89,7 +199,6 @@ export class VehicleController {
 
     if (cmd.interact) {
       if (this.characterAdapter.state === 'on_foot' && this.isLocked()) {
-        // Locked door click feedback: blink hazards + chime; entry blocked!
         this.vehicle.lighting.triggerLockBlink(1);
         this.audioEngine?.playDoorLatch?.(false);
         this.onBlockedEntry?.('locked');
@@ -116,11 +225,22 @@ export class VehicleController {
     }
 
     if (!this.isControllingVehicle()) {
-      this.physics.setControls({ active: false, throttle: 0, brake: 0, steer: 0, handbrake: this.vehicle.powertrain.brakes.parkingBrake });
+      // Strictly block all driving shortcuts and reset pedals when ON_FOOT / EXITING_VEHICLE
+      this.physics.setControls({ active: false, throttle: 0, brake: 0, clutch: 0, steer: 0, handbrake: this.vehicle.powertrain.brakes.parkingBrake });
+      this.audioEngine?.setHorn?.(false);
       return false;
     }
 
-    // Active driver controls inside cabin
+    // Active driver controls strictly inside cabin
+    if (cmd.changeCamera) {
+      this.cycleCameraMode();
+    }
+    if (cmd.shiftUp) {
+      this.shiftUp();
+    }
+    if (cmd.shiftDown) {
+      this.shiftDown();
+    }
     if (cmd.toggleLights || cmd.lights) {
       this.vehicle.lighting.cycleHeadlights();
     }
@@ -138,7 +258,8 @@ export class VehicleController {
     }
     if (cmd.toggleIgnition || cmd.ignition) {
       if (this.isAuthorized() && !this.isLocked()) {
-        this.vehicle.powertrain.engine.toggleIgnition();
+        const st = this.vehicle.powertrain.engine.toggleIgnition();
+        if (st === 'fault') this.audioEngine?.playStarterFault?.();
       }
     }
     if (cmd.toggleDiffLock || cmd.diffLock) {
@@ -146,12 +267,17 @@ export class VehicleController {
     }
     this.audioEngine?.setHorn?.(Boolean(cmd.horn));
 
-    const fwd = cmd.moveY ?? 0;   // +1 W/Up, -1 S/Down
+    const fwd = cmd.moveY ?? 0;
+    const throttle = Number.isFinite(cmd.throttle) ? cmd.throttle : Math.max(0, fwd);
+    const brake = Number.isFinite(cmd.brake) ? cmd.brake : Math.max(0, -fwd);
+    const clutch = Number.isFinite(cmd.clutch) ? cmd.clutch : 0;
     const steerIn = -(cmd.moveX ?? 0); // InputManager moveX = +1 D(right), -1 A(left); SteeringSystem +1 = Left
+
     this.physics.setControls({
       active: this.characterAdapter.state === 'seated' && this.isAuthorized() && !this.isLocked(),
-      throttle: Math.max(0, fwd),
-      brake: Math.max(0, -fwd),
+      throttle,
+      brake,
+      clutch,
       steer: steerIn,
       handbrake: Boolean(cmd.jump) // Spacebar acts as handbrake inside cabin
     });
@@ -179,6 +305,12 @@ export class VehicleController {
     this.interactions.update(dt, this.physics.state.speedMps);
     this.vehicle.syncVisualState(dt, this.physics.state);
     this.characterAdapter.update(dt);
+
+    const occ = this.getOccupancyState();
+    if (occ !== this._lastOccupancy) {
+      this._lastOccupancy = occ;
+      gameEventBus.emit('vehicle:occupancyChanged', { occupancyState: occ });
+    }
 
     if (effects) {
       effects.update(dt, this.vehicle, this.physics);

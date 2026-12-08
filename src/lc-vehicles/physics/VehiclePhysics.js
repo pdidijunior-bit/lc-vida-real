@@ -1,6 +1,8 @@
 import { SuspensionSystem } from './SuspensionSystem.js';
 import { TireModel } from './TireModel.js';
 import { VehicleCollision } from './VehicleCollision.js';
+import { getVehicleDriveMode } from '../vehicles/land-cruiser-200/VehicleModes.js';
+import { gameEventBus } from '../../core/EventBus.js';
 
 /**
  * 60Hz Newtonian Rigid-Body + 4-Wheel Dynamics Simulation for Land Cruiser 200.
@@ -16,10 +18,12 @@ export class VehiclePhysics {
     this.inertiaY = massSpec.inertiaDiagonal[1]; // 5650 kg*m^2
     this.inertiaPitch = massSpec.inertiaDiagonal[0];
     this.inertiaRoll = massSpec.inertiaDiagonal[2];
+    this._baseAeroAreaCd = massSpec.dragCoefficient * massSpec.frontalArea * 0.5 * 1.225;
     const aeroScale = this.spec.performanceProfile?.aeroDragScale ?? 1.0;
-    this.dragCoeff = massSpec.dragCoefficient * massSpec.frontalArea * 0.5 * 1.225 * aeroScale;
+    this.dragCoeff = this._baseAeroAreaCd * aeroScale;
     this.locked = Boolean(options.locked ?? false);
     this.authorized = options.authorized !== undefined ? Boolean(options.authorized) : true;
+    this.drivingMode = options.drivingMode ?? 'Comfort';
 
     this.suspension = new SuspensionSystem(this.spec);
     this.tireModel = new TireModel(this.spec);
@@ -53,6 +57,7 @@ export class VehiclePhysics {
     this.controls = {
       throttle: 0,
       brake: 0,
+      clutch: 0,
       steer: 0,
       handbrake: false,
       active: false // true when player seated & driving
@@ -64,11 +69,45 @@ export class VehiclePhysics {
     this._stepDt = 1 / 60;
     this._brakingFromForward = false;
     this._brakingFromReverse = false;
+    this._terrainPitch = 0;
+    this._terrainRoll = 0;
+    this._impactCooldown = 0;
     this._bodyHalfExtents = [
       this.spec.dimensions.width * 0.49,
       this.spec.dimensions.height * 0.48,
       this.spec.dimensions.length * 0.49
     ];
+
+    if (options.drivingMode) {
+      this.setDrivingMode(options.drivingMode);
+    }
+  }
+
+  setDrivingMode(modeId) {
+    const profile = getVehicleDriveMode(modeId);
+    this.drivingMode = profile.id;
+    const pt = this.vehicle?.powertrain;
+    if (pt?.engine?.setPerformanceProfile) {
+      pt.engine.setPerformanceProfile({
+        powerMultiplier: profile.powerMultiplier,
+        accelMultiplier: profile.accelMultiplier,
+        topSpeedTargetKmh: profile.topSpeedCapKmh,
+        fuelBurnScale: profile.fuelBurnScale
+      });
+    }
+    pt?.transmission?.setShiftBiasRpm?.(profile.shiftBiasRpm);
+    pt?.brakes?.setBrakeForceScale?.(profile.brakeForceScale);
+    pt?.steering?.setModeSensitivityScale?.(profile.steeringSensitivityScale);
+    this.suspension.setModeTuning({
+      stiffnessScale: profile.suspensionStiffnessScale,
+      rideHeightOffset: profile.rideHeightOffsetM
+    });
+    this.dragCoeff = this._baseAeroAreaCd * (profile.aeroDragScale ?? 0.36);
+    return profile;
+  }
+
+  setTopSpeedKmh(kmh) {
+    this.vehicle?.powertrain?.engine?.setPerformanceProfile?.({ topSpeedTargetKmh: kmh });
   }
 
   setPlayerExclusion(playerController, isExcludedFn) {
@@ -93,6 +132,7 @@ export class VehiclePhysics {
   setControls(controls) {
     this.controls.throttle = controls.throttle ?? 0;
     this.controls.brake = controls.brake ?? 0;
+    this.controls.clutch = controls.clutch ?? 0;
     this.controls.steer = controls.steer ?? 0;
     this.controls.handbrake = Boolean(controls.handbrake);
     this.controls.active = Boolean(controls.active);
@@ -122,6 +162,8 @@ export class VehiclePhysics {
 
   fixedPreStep(dt, gravity) {
     this._stepDt = dt;
+    if (this._impactCooldown > 0) this._impactCooldown = Math.max(0, this._impactCooldown - dt);
+
     const s = this.state;
     s.prevPosition.set(s.position);
     s.prevYaw = s.yaw;
@@ -149,6 +191,7 @@ export class VehiclePhysics {
     const canOperate = this.controls.active && this.authorized && !this.locked;
     const throttleIn = canOperate ? this.controls.throttle : 0;
     const brakeIn = this.controls.active ? this.controls.brake : 0;
+    const clutchIn = canOperate ? (this.controls.clutch ?? 0) : 0;
 
     // Auto-select D or R cleanly without accidentally jumping into reverse while braking to a stop
     if (canOperate) {
@@ -164,7 +207,7 @@ export class VehiclePhysics {
           pt.brakes.setParkingBrake(false);
         }
       } else if (brakeIn > 0.05) {
-        if (pt.transmission.mode === 'D' && fwdV > 0.6) {
+        if ((pt.transmission.mode === 'D' || pt.transmission.mode === 'S' || pt.transmission.mode === 'M') && fwdV > 0.6) {
           this._brakingFromForward = true;
         }
         if (fwdV <= 0.45 && !this._brakingFromForward && (pt.transmission.mode === 'D' || pt.transmission.mode === 'P')) {
@@ -187,7 +230,7 @@ export class VehiclePhysics {
         driveThrottle = 0;
         serviceBrake = throttleIn;
       }
-    } else if ((pt.transmission.mode === 'D' || pt.transmission.mode === 'S') && brakeIn > 0.05 && fwdV > 0.3) {
+    } else if ((pt.transmission.mode === 'D' || pt.transmission.mode === 'S' || pt.transmission.mode === 'M') && brakeIn > 0.05 && fwdV > 0.3) {
       driveThrottle = 0;
       serviceBrake = brakeIn;
     }
@@ -197,16 +240,21 @@ export class VehiclePhysics {
       engineTorqueNm: pt.engine.currentTorqueNm,
       throttle: driveThrottle,
       wheelAvgAngularVel: wheelAvgW,
-      vehicleSpeedMps: Math.abs(fwdV)
+      vehicleSpeedMps: Math.abs(fwdV),
+      clutchInput: clutchIn
     });
 
-    const engineTorque = pt.engine.step(dt, driveThrottle, txStep.coupledEngineRpm, txStep.lockupRatio, fwdV);
+    const engineTorque = pt.engine.step(dt, driveThrottle, txStep.coupledEngineRpm, txStep.lockupRatio, fwdV, {
+      clutchInput: clutchIn,
+      freeRev: clutchIn > 0.55 || pt.transmission.mode === 'N' || pt.transmission.mode === 'P'
+    });
     const txOut = pt.transmission.step(dt, {
       engineRpm: pt.engine.rpm,
       engineTorqueNm: engineTorque,
       throttle: driveThrottle,
       wheelAvgAngularVel: wheelAvgW,
-      vehicleSpeedMps: Math.abs(fwdV)
+      vehicleSpeedMps: Math.abs(fwdV),
+      clutchInput: clutchIn
     });
 
     // Distribute 4WD torque & brakes across the 4 wheels
@@ -250,12 +298,9 @@ export class VehiclePhysics {
       const cw = Math.cos(wAngle);
       const sw = Math.sin(wAngle);
 
-      // Velocity of wheel mount in body frame (+Z forward, +X left)
-      // Since yaw rotates +Z toward +X: v_hub = [latV + yawRate * z, fwdV - yawRate * x]
       const hubLat = latV + s.yawRate * m.z;
       const hubFwd = fwdV - s.yawRate * m.x;
 
-      // Rotate hub velocity into steered wheel frame (rotated by wAngle around +Y from +Z toward +X)
       const vxWheel = hubLat * cw - hubFwd * sw;
       const vzWheel = hubLat * sw + hubFwd * cw;
 
@@ -273,18 +318,15 @@ export class VehiclePhysics {
       s.wheelAngles[id] = (s.wheelAngles[id] + t.angularVel * dt) % (Math.PI * 200);
       s.wheelSlips[id] = t.totalSlip;
 
-      // Transform tire force back to chassis frame
       const fxBody = t.forceLat * cw + t.forceLong * sw;
       const fzBody = -t.forceLat * sw + t.forceLong * cw;
 
       totalForceLat += fxBody;
       totalForceFwd += fzBody;
-      // Positive fxBody (+X left) at positive z (+Z front) produces positive yaw torque (+Y turning left)!
-      // Positive fzBody (+Z fwd) at positive x (+X left) pushes right (-yaw) -> negative yaw torque!
       totalYawTorque += fxBody * m.z - fzBody * m.x;
     }
 
-    // Aerodynamic drag & mild rolling drag
+    // Aerodynamic drag
     const aeroDrag = -this.dragCoeff * fwdV * Math.abs(fwdV);
     totalForceFwd += aeroDrag;
 
@@ -318,7 +360,7 @@ export class VehiclePhysics {
     const netVertAcc = (suspOut.netVertForce - this.mass * gMag) / this.mass;
     s.heaveVel += netVertAcc * dt;
     s.heaveVel *= Math.max(0, 1 - 8.5 * dt);
-    s.chassisHeave = Math.max(-0.14, Math.min(0.16, s.chassisHeave + s.heaveVel * dt));
+    s.chassisHeave = Math.max(-0.14, Math.min(0.18, s.chassisHeave + s.heaveVel * dt));
 
     // Yaw rate integration with high-speed stability damping
     const yawAcc = (this._pendingYawTorque ?? 0) / this.inertiaY;
@@ -326,22 +368,38 @@ export class VehiclePhysics {
     s.yawRate *= Math.max(0, 1 - (1.8 + s.speedMps * 0.08) * dt);
     s.yaw += s.yawRate * dt;
 
-    // Sprung Weight-Transfer Pitch & Roll dynamics (acceleration squats rear, braking dives nose, cornering rolls)
-    const targetPitch = Math.max(-0.075, Math.min(0.075, -azBody * 0.0085));
-    const targetRoll = Math.max(-0.085, Math.min(0.085, -axBody * 0.011));
+    // Terrain-coupled + Weight-Transfer Pitch & Roll dynamics
+    this._terrainPitch += ((suspOut.terrainPitchRad ?? 0) - this._terrainPitch) * Math.min(1, 14 * dt);
+    this._terrainRoll += ((suspOut.terrainRollRad ?? 0) - this._terrainRoll) * Math.min(1, 14 * dt);
+    const accelPitch = Math.max(-0.075, Math.min(0.075, -azBody * 0.0085));
+    const cornerRoll = Math.max(-0.085, Math.min(0.085, -axBody * 0.011));
+    const targetPitch = this._terrainPitch + accelPitch;
+    const targetRoll = this._terrainRoll + cornerRoll;
     s.pitchRate += ((targetPitch - s.pitch) * 32 - s.pitchRate * 7.2) * dt;
     s.rollRate += ((targetRoll - s.roll) * 28 - s.rollRate * 6.8) * dt;
     s.pitch += s.pitchRate * dt;
     s.roll += s.rollRate * dt;
 
-    // Advance XZ position & smoothly follow road surface Y
+    // Advance XZ position & smoothly follow road surface Y (with lifted mode offset handled in suspension)
     s.position[0] += s.velocity[0] * dt;
     s.position[2] += s.velocity[2] * dt;
-    s.position[1] += (groundTargetY - s.position[1]) * Math.min(1, 18 * dt);
+    s.position[1] += (groundTargetY - s.position[1]) * Math.min(1, 20 * dt);
 
     // 2. Vehicle OBB vs Static World Colliders (buildings, bollards, trees, world boundaries)
     if (collisionSystem) {
+      const preSpeed = Math.hypot(s.velocity[0], s.velocity[2]);
       s.collisionHits = VehicleCollision.resolveStaticWorld(s, this._bodyHalfExtents, collisionSystem);
+      if (s.collisionHits > 0 && preSpeed > 6.5 && this._impactCooldown <= 0) {
+        this._impactCooldown = 0.75;
+        const dmg = Math.min(18, Math.max(1.5, (preSpeed - 6.0) * 0.75));
+        const remainingHealth = this.vehicle?.powertrain?.engine?.applyDamage?.(dmg) ?? 100;
+        gameEventBus.emit('vehicle:damaged', {
+          vehicleId: this.vehicle?.id ?? 'lc200_vxr_01',
+          damagePct: dmg,
+          mechanicalHealthPct: remainingHealth,
+          impactSpeedMps: preSpeed
+        });
+      }
 
       // 3. Solid exterior collision vs Walking Player Capsule (disabled during entry/seated/exit)
       if (this._playerController && (!this._playerExclusionChecker || !this._playerExclusionChecker())) {

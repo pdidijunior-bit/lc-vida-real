@@ -10,12 +10,16 @@ import { ClientGameSession, formatSecurityReason } from './systems/inventory/Cli
 import { PhysicsDebug } from './systems/physics/PhysicsDebug.js';
 import { Materials } from './core/materials/Materials.js';
 import { PlayerState } from './systems/player/PlayerState.js';
+import { PurchaseManager } from './systems/commerce/PurchaseManager.js';
+import { SecurityPanel } from './systems/security/SecurityPanel.js';
 
 const canvas = document.getElementById('lc-canvas');
 const status = document.getElementById('engine-status');
 const loader = document.getElementById('loading');
 const errorBox = document.getElementById('engine-error');
 const retry = document.getElementById('retry-button');
+const promptBtn = document.getElementById('hud-interaction-prompt');
+const promptLabelEl = document.getElementById('hud-interaction-label');
 
 let engine = null;
 let scene = null;
@@ -23,6 +27,8 @@ let inputManager = null;
 let hud = null;
 let vehicleHud = null;
 let inventoryHud = null;
+let purchaseManager = null;
+let securityPanel = null;
 let session = null;
 let physicsDebug = null;
 let playerState = null;
@@ -58,6 +64,8 @@ function nextFrameYield(fallbackMs = 120) {
 }
 
 function cleanupRuntime() {
+  purchaseManager?.dispose?.();
+  securityPanel?.dispose?.();
   inventoryHud?.dispose?.();
   vehicleHud?.dispose?.();
   hud?.dispose?.();
@@ -67,6 +75,8 @@ function cleanupRuntime() {
     TalatonaVilaNobre.current.dispose?.();
   }
   engine?.dispose?.();
+  purchaseManager = null;
+  securityPanel = null;
   inventoryHud = null;
   vehicleHud = null;
   hud = null;
@@ -75,6 +85,7 @@ function cleanupRuntime() {
   playerState = null;
   scene = null;
   engine = null;
+  if (promptBtn) promptBtn.hidden = true;
 }
 
 function showError(stage, error) {
@@ -154,6 +165,8 @@ async function initialize() {
       },
       onDrawerOpen: () => {
         inventoryHud?.setModalOpen(false);
+        purchaseManager?.close();
+        securityPanel?.close();
       }
     });
     hud.syncCameraMode(camera.mode);
@@ -194,13 +207,35 @@ async function initialize() {
     });
 
     inventoryHud = new InventoryHUD(session, inputManager, {
-      onBeforeModalOpen: () => hud?.closeDrawers(),
+      onBeforeModalOpen: () => {
+        hud?.closeDrawers();
+        purchaseManager?.close();
+        securityPanel?.close();
+      },
       onLockToggleRequest: handleVehicleLockToggle,
       onUseEffect: (item, consumed) => {
-        if (!consumed || !playerState || !item) return;
+        if (!consumed || !item) return;
+        if (item.itemId === 'repair_kit') {
+          const vc = scene?.vehicleManager?.getActiveController?.();
+          if (vc) {
+            const newHealth = vc.repairVehicle(45);
+            inventoryHud?.showToast(`LC200 V8 reparado — estado mecânico: ${Math.round(newHealth)}%.`, 'ok');
+          }
+          return;
+        }
+        if (!playerState) return;
         if (item.itemId === 'water_bottle') {
           playerState.hunger = Math.min(100, playerState.hunger + 12);
           playerState.stamina = Math.min(100, playerState.stamina + 25);
+        } else if (item.itemId === 'soda_can') {
+          playerState.hunger = Math.min(100, playerState.hunger + 16);
+          playerState.stamina = Math.min(100, playerState.stamina + 18);
+        } else if (item.itemId === 'adrenaline') {
+          playerState.stamina = Math.min(100, playerState.stamina + 50);
+          playerState.stress = Math.max(0, playerState.stress - 10);
+        } else if (item.itemId === 'cigarette') {
+          playerState.stress = Math.max(0, playerState.stress - 22);
+          playerState.applyNarcotics?.(4);
         } else if (item.itemId === 'medkit_compact') {
           playerState.health = Math.min(100, playerState.health + 45);
           playerState.stress = Math.max(0, playerState.stress - 12);
@@ -217,6 +252,26 @@ async function initialize() {
     setLoadingMessage('A preparar o condomínio…');
     scene = new TalatonaVilaNobre(engine).initialize();
     hud.setCustomization(scene.customization);
+
+    purchaseManager = new PurchaseManager(session, {
+      audioEngine: scene.vehicleAudio,
+      onToast: (msg, tone) => inventoryHud?.showToast(msg, tone),
+      onBeforeOpen: () => {
+        hud?.closeDrawers();
+        inventoryHud?.setModalOpen(false);
+        securityPanel?.close();
+      }
+    });
+
+    securityPanel = new SecurityPanel(scene.propertySecurity, scene.gateController, {
+      audioEngine: scene.vehicleAudio,
+      onToast: (msg, tone) => inventoryHud?.showToast(msg, tone),
+      onBeforeOpen: () => {
+        hud?.closeDrawers();
+        inventoryHud?.setModalOpen(false);
+        purchaseManager?.close();
+      }
+    });
 
     const activeVehicleCtrl = scene.vehicleManager?.getActiveController?.();
     if (activeVehicleCtrl) {
@@ -248,10 +303,34 @@ async function initialize() {
     );
     hud.syncDebugState(false);
 
+    const triggerActivePrompt = activePrompt => {
+      if (!activePrompt) return false;
+      if (activePrompt.kind === 'store' && activePrompt.attendant) {
+        purchaseManager?.open({
+          id: activePrompt.attendant.facilityId,
+          name: activePrompt.attendant.facilityName,
+          category: activePrompt.attendant.facilityCategory
+        });
+        return true;
+      }
+      if (activePrompt.kind === 'property_security' && activePrompt.propertyId) {
+        securityPanel?.open(activePrompt.propertyId);
+        return true;
+      }
+      return false;
+    };
+
     // Pre-input system runs BEFORE scene physics step
     engine.addSystem({
       update() {
         const cmd = inputManager.consumeCommands();
+        const vc = scene.vehicleManager?.getActiveController?.();
+        const inVehicle = Boolean(vc?.isControllingVehicle?.());
+        const anyModalOpen = Boolean(
+          inventoryHud?.isModalOpen?.() || purchaseManager?.isOpen?.() || securityPanel?.isOpen?.()
+        );
+        scene.setInteractionModalOpen(anyModalOpen);
+
         if (cmd.cameraX !== 0 || cmd.cameraY !== 0) {
           camera.orbit(cmd.cameraX, cmd.cameraY);
         }
@@ -259,7 +338,7 @@ async function initialize() {
           camera.zoom(cmd.zoomDelta);
           hud.syncCameraDistance(camera.distance);
         }
-        if (cmd.changeCamera) {
+        if (cmd.changeCamera && !inVehicle) {
           const nextMode = camera.toggleMode();
           hud.syncCameraMode(nextMode);
         }
@@ -278,14 +357,28 @@ async function initialize() {
           inventoryHud?.toggleModal();
         }
 
-        const vc = scene.vehicleManager?.getActiveController?.();
+        if (cmd.quickSlot >= 0 && !inVehicle && !anyModalOpen) {
+          inventoryHud?.triggerQuickSlot(cmd.quickSlot);
+        }
+
         if (cmd.canvasTap && vc && session.isCanvasTapTargetingVehicle(cmd.canvasTap, canvas, engine, vc)) {
           handleVehicleLockToggle();
         }
 
+        // Priority [E] interaction for stores & residential panels on foot
+        const activePrompt = scene.getInteractionPrompt?.() ?? null;
+        let consumedInteract = false;
+        if (cmd.interact && !inVehicle && activePrompt) {
+          consumedInteract = triggerActivePrompt(activePrompt);
+        }
+
         // Handle ignition verification cleanly via server if driver pressed I
-        const wantServerIgnition = Boolean(cmd.toggleIgnition && vc?.isControllingVehicle?.());
-        const forwardedCmd = wantServerIgnition ? { ...cmd, toggleIgnition: false } : cmd;
+        const wantServerIgnition = Boolean(cmd.toggleIgnition && inVehicle);
+        const forwardedCmd = {
+          ...cmd,
+          interact: consumedInteract ? false : cmd.interact,
+          toggleIgnition: wantServerIgnition ? false : cmd.toggleIgnition
+        };
         if (wantServerIgnition) {
           handleVerifiedIgnition(vc);
         }
@@ -329,6 +422,17 @@ async function initialize() {
         const vc = scene.vehicleManager?.getActiveController?.();
         vehicleHud?.update(vc);
         inventoryHud?.updateContext(vc, scene.playerController);
+
+        if (promptBtn) {
+          const anyModalOpen = Boolean(
+            inventoryHud?.isModalOpen?.() || purchaseManager?.isOpen?.() || securityPanel?.isOpen?.()
+          );
+          const prompt = !anyModalOpen ? scene.getInteractionPrompt?.() : null;
+          promptBtn.hidden = !prompt;
+          if (prompt && promptLabelEl) {
+            promptLabelEl.textContent = prompt.label;
+          }
+        }
       }
     });
 
@@ -390,6 +494,19 @@ window.addEventListener('unhandledrejection', evt => {
 });
 
 retry?.addEventListener('click', initialize);
+promptBtn?.addEventListener('click', () => {
+  const prompt = scene?.getInteractionPrompt?.();
+  if (!prompt) return;
+  if (prompt.kind === 'store' && prompt.attendant) {
+    purchaseManager?.open({
+      id: prompt.attendant.facilityId,
+      name: prompt.attendant.facilityName,
+      category: prompt.attendant.facilityCategory
+    });
+  } else if (prompt.kind === 'property_security' && prompt.propertyId) {
+    securityPanel?.open(prompt.propertyId);
+  }
+});
 window.addEventListener(
   'pagehide',
   () => {

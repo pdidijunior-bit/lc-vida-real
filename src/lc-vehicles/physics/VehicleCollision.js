@@ -37,7 +37,8 @@ export class VehicleCollision {
       state.position[2] + broadR
     );
 
-    const chassisBottomY = py + 0.28; // allow ground clearance to clear curbs <= 0.24m
+    const chassisBottomY = py + 0.38; // allow SUV clearance & tires to climb curbs/ramps/thresholds <= 0.38m
+    const propBlockBottomY = py + 0.24; // non-climbable solid props (bollards, signals, hydrants) remain solid
     const chassisTopY = py + halfExtents[1] * 2.0;
 
     let hitCount = 0;
@@ -45,8 +46,10 @@ export class VehicleCollision {
       let resolved = false;
       for (let i = 0; i < nearby.length; i++) {
         const col = nearby[i];
-        // Ignore low ground curbs & ramps; suspension probes handle them
-        if (col.max[1] <= chassisBottomY || col.min[1] >= chassisTopY) continue;
+        if (!col || col.disabled) continue;
+        const minClearY = col.noStepUp ? propBlockBottomY : chassisBottomY;
+        // Ignore low ground curbs, aprons & ramps; suspension probes handle them
+        if (col.max[1] <= minClearY || col.min[1] >= chassisTopY) continue;
 
         const push = VehicleCollision._testOBBVsCollider(
           state.position[0],

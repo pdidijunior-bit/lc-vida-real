@@ -18,12 +18,16 @@ export class SuspensionSystem {
 
     this.frontK = susp.frontSpringK;
     this.rearK = susp.rearSpringK;
+    this.baseFrontK = susp.frontSpringK;
+    this.baseRearK = susp.rearSpringK;
     this.frontBumpDamp = susp.frontDamperBump;
     this.frontRebDamp = susp.frontDamperRebound;
     this.rearBumpDamp = susp.rearDamperBump;
     this.rearRebDamp = susp.rearDamperRebound;
     this.frontArb = susp.frontAntiRollK;
     this.rearArb = susp.rearAntiRollK;
+    this.stiffnessScale = 1.0;
+    this.rideHeightOffset = 0.0;
 
     const fHalf = dim.frontTrack * 0.5;
     const rHalf = dim.rearTrack * 0.5;
@@ -55,10 +59,19 @@ export class SuspensionSystem {
     };
 
     this._groundOut = { height: 0, material: null, surfaceType: 'asphalt', normal: [0, 1, 0] };
+    this._aheadGroundOut = { height: 0, material: null, surfaceType: 'asphalt', normal: [0, 1, 0] };
+  }
+
+  setModeTuning({ stiffnessScale = 1.0, rideHeightOffset = 0.0 } = {}) {
+    this.stiffnessScale = Math.max(0.65, Math.min(1.8, stiffnessScale));
+    this.frontK = this.baseFrontK * this.stiffnessScale;
+    this.rearK = this.baseRearK * this.stiffnessScale;
+    this.rideHeightOffset = Math.max(-0.06, Math.min(0.14, rideHeightOffset));
   }
 
   /**
-   * Evaluates 4-corner ground heights, suspension compression, anti-roll bars & tire normal loads.
+   * Evaluates 4-corner ground heights (with tire-edge lookahead probes for curbs & speed bumps),
+   * suspension compression, anti-roll bars & tire normal loads.
    */
   step(dt, state, collisionSystem) {
     const sy = Math.sin(state.yaw);
@@ -67,9 +80,13 @@ export class SuspensionSystem {
     const py = state.position[1];
     const pz = state.position[2];
 
-    const restHeight = this.wheelRadius;
+    const restHeight = this.wheelRadius + this.rideHeightOffset;
     const totalVerticalForces = {};
     const avgBaseY = py + restHeight + state.chassisHeave;
+
+    // Direction for leading-edge tire bump probe (+0.34m ahead when moving forward, -0.34m in reverse)
+    const fwdSign = (state.forwardSpeedMps ?? 0) >= -0.25 ? 1 : -1;
+    const probeDist = 0.34 * fwdSign;
 
     // 1. Sample ground elevation & spring compression at each wheel footprint
     for (const id of ['FL', 'FR', 'RL', 'RR']) {
@@ -80,9 +97,18 @@ export class SuspensionSystem {
       let gHeight = 0;
       let sType = 'asphalt';
       if (collisionSystem) {
-        const g = collisionSystem.getGroundInfo(wx, py + 0.55, wz, 0.50, this._groundOut);
+        const g = collisionSystem.getGroundInfo(wx, py + 0.65, wz, 0.56, this._groundOut);
         gHeight = g.height;
         sType = g.surfaceType || 'asphalt';
+
+        // Tire-edge leading probe allows tires to roll smoothly onto curbs, ramps & driveways
+        const ax = wx + sy * probeDist;
+        const az = wz + cy * probeDist;
+        const ahead = collisionSystem.getGroundInfo(ax, py + 0.65, az, 0.56, this._aheadGroundOut);
+        const stepDiff = ahead.height - gHeight;
+        if (stepDiff > 0.01 && stepDiff <= 0.38) {
+          gHeight = gHeight + stepDiff * 0.45;
+        }
       }
       this.groundHeights[id] = gHeight;
       this.surfaceTypes[id] = sType;
@@ -97,7 +123,7 @@ export class SuspensionSystem {
       const wheelHubBodyY = avgBaseY + pitchDrop + rollDrop;
       const clearance = wheelHubBodyY - gHeight;
 
-      const rawComp = this.restCompression + (restHeight - clearance);
+      const rawComp = this.restCompression + (this.wheelRadius - clearance);
       const clampedComp = Math.max(0, Math.min(this.maxTravel, rawComp));
 
       const compVel = (clampedComp - this.prevCompressions[id]) / Math.max(1e-4, dt);
@@ -105,7 +131,7 @@ export class SuspensionSystem {
       this.compressions[id] = clampedComp;
 
       // Visual knuckle offset relative to rest ground plane (+ moves wheel up into wheel arch)
-      this.wheelTravels[id] = (clampedComp - this.restCompression);
+      this.wheelTravels[id] = (clampedComp - this.restCompression) - this.rideHeightOffset;
 
       if (rawComp <= 0) {
         totalVerticalForces[id] = 0;
@@ -124,12 +150,12 @@ export class SuspensionSystem {
 
     // 2. Anti-Roll Bar load coupling across Front & Rear axles
     const fDiff = this.compressions.FL - this.compressions.FR;
-    const fArbF = fDiff * this.frontArb;
+    const fArbF = fDiff * this.frontArb * this.stiffnessScale;
     if (totalVerticalForces.FL > 0) totalVerticalForces.FL = Math.max(0, totalVerticalForces.FL + fArbF);
     if (totalVerticalForces.FR > 0) totalVerticalForces.FR = Math.max(0, totalVerticalForces.FR - fArbF);
 
     const rDiff = this.compressions.RL - this.compressions.RR;
-    const rArbF = rDiff * this.rearArb;
+    const rArbF = rDiff * this.rearArb * this.stiffnessScale;
     if (totalVerticalForces.RL > 0) totalVerticalForces.RL = Math.max(0, totalVerticalForces.RL + rArbF);
     if (totalVerticalForces.RR > 0) totalVerticalForces.RR = Math.max(0, totalVerticalForces.RR - rArbF);
 
@@ -149,11 +175,23 @@ export class SuspensionSystem {
       rollMoment += f * m.x * 0.35;  // positive roll = left side lowers
     }
 
+    const frontAvgY = (this.groundHeights.FL + this.groundHeights.FR) * 0.5;
+    const rearAvgY = (this.groundHeights.RL + this.groundHeights.RR) * 0.5;
+    const leftAvgY = (this.groundHeights.FL + this.groundHeights.RL) * 0.5;
+    const rightAvgY = (this.groundHeights.FR + this.groundHeights.RR) * 0.5;
+
+    // Positive pitch in LC200 bodyNode (+X axis) pitches nose DOWN; so front higher than rear => negative pitch
+    const terrainPitchRad = Math.max(-0.26, Math.min(0.26, -Math.atan2(frontAvgY - rearAvgY, this.spec.dimensions.wheelbase)));
+    // Positive roll around +Z axis lowers -X side / raises +X side; so left higher than right => positive roll
+    const terrainRollRad = Math.max(-0.26, Math.min(0.26, Math.atan2(leftAvgY - rightAvgY, this.spec.dimensions.frontTrack)));
+
     return {
       netVertForce,
       pitchMoment,
       rollMoment,
-      avgGroundY: (this.groundHeights.FL + this.groundHeights.FR + this.groundHeights.RL + this.groundHeights.RR) * 0.25
+      avgGroundY: (frontAvgY + rearAvgY) * 0.5,
+      terrainPitchRad,
+      terrainRollRad
     };
   }
 }

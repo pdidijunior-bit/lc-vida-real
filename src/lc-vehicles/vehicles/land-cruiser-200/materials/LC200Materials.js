@@ -208,6 +208,16 @@ export class LC200Materials {
         roughness: 0.2,
         emission: [1.0, 0.25, 0.18],
         emissiveIntensity: 0.6
+      }),
+      anniversaryCrimson: get('anniversaryCrimson', [0.76, 0.12, 0.16], {
+        roughness: 0.22,
+        metalness: 0.55,
+        reflectivity: 0.68
+      }),
+      anniversaryBronze: get('anniversaryBronze', [0.80, 0.60, 0.34], {
+        roughness: 0.20,
+        metalness: 0.85,
+        reflectivity: 0.78
       })
     };
   }

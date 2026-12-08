@@ -399,7 +399,11 @@ export class VillaBuilder {
       this._box('Exterior', [gx, 1.15, lzF], [0.52, 2.30, 0.52], m.stone);
       this._box('ExteriorFinishes', [gx, 2.34, lzF], [0.60, 0.08, 0.60], m.aluminum, { lod: 'detail' });
     }
-    this._box('Exterior', [9.1, 0.95, lzF + 0.05], [8.0, 1.80, 0.08], m.darkGrey);
+    // Trilho inferior embutido no chão para o portão duplo deslizante de veículos (folhas animadas via GateController)
+    this._box('Exterior', [9.1, 0.02, lzF + 0.05], [8.0, 0.04, 0.14], m.metal);
+    // Pedestal metálico do painel digital de segurança residencial junto ao pilar esquerdo
+    this._box('Exterior', [4.55, 0.58, lzF - 0.36], [0.16, 1.16, 0.16], m.metal, { lod: 'medium' });
+    this._box('Exterior', [4.55, 1.22, lzF - 0.36], [0.28, 0.34, 0.12], m.darkGrey, { lod: 'detail' });
     this._box('Exterior', [-4.4, 0.95, lzF + 0.05], [2.6, 1.80, 0.08], m.darkGrey);
 
     // Individual Architectural Mailbox + House Number Plaque

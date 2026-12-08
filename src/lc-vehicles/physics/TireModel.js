@@ -81,8 +81,8 @@ export class TireModel {
       }
     }
 
-    // Clamp excess wheelspin while permitting 280+ km/h target speed (196 rad/s)
-    nextW = Math.max(-95, Math.min(220, nextW));
+    // Clamp excess wheelspin while permitting 500 km/h Sport+ target speed (~350 rad/s)
+    nextW = Math.max(-110, Math.min(460, nextW));
 
     out.forceLong = forceLong;
     out.forceLat = forceLat + roadReactionTorque;

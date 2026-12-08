@@ -44,6 +44,7 @@ export class Seats {
 
       add('hr_posts', () => MeshBuilder.box(0.07, 0.05, 0.012), mats.chrome, [0, 1.26, -0.26], [-0.14, 0, 0], 'detail');
       add('headrest', () => MeshBuilder.chamferedPrism(0.115, 0.085, 0.055, 0.028), leather, [0, 1.35, -0.25], [-0.10, 0, 0]);
+      add('hr_70th_plaque', () => MeshBuilder.box(0.044, 0.016, 0.008), mats.anniversaryBronze ?? mats.chrome, [0, 1.36, -0.194], [-0.10, 0, 0], 'detail');
     };
 
     buildBucketSeat('driver', 0.43, 0.05);

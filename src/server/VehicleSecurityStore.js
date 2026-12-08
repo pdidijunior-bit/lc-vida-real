@@ -37,11 +37,43 @@ const ITEM_CATALOG = Object.freeze({
   },
   water_bottle: {
     itemId: 'water_bottle',
-    name: 'Água Mineral 1.5L',
+    name: 'Água',
     category: 'consumable',
-    weightKg: 1.5,
-    maxStack: 6,
-    description: 'Garrafa térmica para hidratação no clima de Luanda.'
+    weightKg: 0.55,
+    maxStack: 12,
+    description: 'Garrafa de água fresca (500 ml) para hidratação imediata.'
+  },
+  soda_can: {
+    itemId: 'soda_can',
+    name: 'Refrigerante',
+    category: 'consumable',
+    weightKg: 0.40,
+    maxStack: 12,
+    description: 'Lata refrescante gelada vendida em lojas e snack-bars.'
+  },
+  adrenaline: {
+    itemId: 'adrenaline',
+    name: 'Adrenalina',
+    category: 'consumable',
+    weightKg: 0.25,
+    maxStack: 10,
+    description: 'Auto-injetor energético para recuperação rápida de stamina e foco.'
+  },
+  cigarette: {
+    itemId: 'cigarette',
+    name: 'Cigarro',
+    category: 'consumable',
+    weightKg: 0.08,
+    maxStack: 20,
+    description: 'Maço unitário para redução rápida de stress.'
+  },
+  repair_kit: {
+    itemId: 'repair_kit',
+    name: 'Kit de reparo',
+    category: 'tool',
+    weightKg: 3.20,
+    maxStack: 5,
+    description: 'Ferramentas, correias, fluidos e diagnóstico rápido para restaurar o estado mecânico do LC200.'
   },
   medkit_compact: {
     itemId: 'medkit_compact',
@@ -95,6 +127,14 @@ const ITEM_CATALOG = Object.freeze({
   }
 });
 
+export const STORE_PRICE_VL = Object.freeze({
+  repair_kit: 350,
+  adrenaline: 220,
+  cigarette: 65,
+  water_bottle: 25,
+  soda_can: 40
+});
+
 let _instanceSeq = 1;
 function makeItemInstance(catalogId, quantity = 1, overrides = {}) {
   const def = ITEM_CATALOG[catalogId];
@@ -107,10 +147,41 @@ function makeItemInstance(catalogId, quantity = 1, overrides = {}) {
     weightKg: def.weightKg,
     maxStack: def.maxStack,
     quantity: Math.max(1, Math.min(def.maxStack, quantity)),
+    slotIndex: Number.isInteger(overrides.slotIndex) ? overrides.slotIndex : null,
     description: def.description,
     vehicleId: overrides.vehicleId ?? def.vehicleId ?? null,
     keyCode: overrides.keyCode ?? def.keyCode ?? null
   };
+}
+
+function normalizeSlotIndices(items, maxSlots) {
+  const used = new Set();
+  for (const it of items) {
+    if (Number.isInteger(it.slotIndex) && it.slotIndex >= 0 && it.slotIndex < maxSlots && !used.has(it.slotIndex)) {
+      used.add(it.slotIndex);
+    } else {
+      it.slotIndex = null;
+    }
+  }
+  for (const it of items) {
+    if (!Number.isInteger(it.slotIndex)) {
+      for (let s = 0; s < maxSlots; s++) {
+        if (!used.has(s)) {
+          it.slotIndex = s;
+          used.add(s);
+          break;
+        }
+      }
+    }
+  }
+}
+
+function findFirstFreeSlot(items, maxSlots) {
+  const used = new Set(items.map(i => i.slotIndex).filter(s => Number.isInteger(s)));
+  for (let s = 0; s < maxSlots; s++) {
+    if (!used.has(s)) return s;
+  }
+  return null;
 }
 
 function calcItemsWeight(items) {
@@ -138,14 +209,15 @@ export class VehicleSecurityStore {
     const defaultPlayer = {
       id: 'player_kairo_01',
       name: 'Kairo',
+      balanceVL: 2500,
       mainInventory: {
-        maxWeightKg: 30,
+        maxWeightKg: 100,
         maxSlots: 20,
         items: [
-          makeItemInstance('doc_id_citizen', 1),
-          makeItemInstance('doc_reg_lc200', 1),
-          makeItemInstance('water_bottle', 2),
-          makeItemInstance('flashlight_led', 1)
+          makeItemInstance('doc_id_citizen', 1, { slotIndex: 0 }),
+          makeItemInstance('doc_reg_lc200', 1, { slotIndex: 1 }),
+          makeItemInstance('water_bottle', 2, { slotIndex: 2 }),
+          makeItemInstance('flashlight_led', 1, { slotIndex: 3 })
         ]
       },
       quickPockets: {
@@ -172,11 +244,11 @@ export class VehicleSecurityStore {
       keyCode: 'LC200-TALATONA-8841',
       trunk: {
         maxWeightKg: 180,
-        maxSlots: 16,
+        maxSlots: 20,
         items: [
-          makeItemInstance('tow_strap_4x4', 1),
-          makeItemInstance('warning_triangle', 1),
-          makeItemInstance('toolbox_v8', 1)
+          makeItemInstance('tow_strap_4x4', 1, { slotIndex: 0 }),
+          makeItemInstance('warning_triangle', 1, { slotIndex: 1 }),
+          makeItemInstance('toolbox_v8', 1, { slotIndex: 2 })
         ]
       }
     };
@@ -242,6 +314,9 @@ export class VehicleSecurityStore {
     const keyInfo = this.hasMatchingVehicleKey(playerId, vehicleId);
     const auth = this.getAuthorizationForPlayer(playerId, vehicleId);
 
+    normalizeSlotIndices(player.mainInventory.items, player.mainInventory.maxSlots);
+    normalizeSlotIndices(vehicle.trunk.items, vehicle.trunk.maxSlots);
+
     const pocketItems = player.quickPockets.slots.map(s => s.item).filter(Boolean);
     const carriedWeightKg = Number((calcItemsWeight(player.mainInventory.items) + calcItemsWeight(pocketItems)).toFixed(3));
     const trunkWeightKg = calcItemsWeight(vehicle.trunk.items);
@@ -252,6 +327,7 @@ export class VehicleSecurityStore {
       player: {
         id: player.id,
         name: player.name,
+        balanceVL: Number(player.balanceVL ?? 0),
         carriedWeightKg,
         maxWeightKg: player.mainInventory.maxWeightKg,
         mainInventory: {
@@ -480,9 +556,10 @@ export class VehicleSecurityStore {
       // Execute atomic move
       if (sourceSlot) sourceSlot.item = null;
       else sourceList.splice(sourceIdx, 1);
+      item.slotIndex = null;
       dstSlot.item = item;
     } else if (to === 'main') {
-      if (from === 'main') return { ok: true, status: 200, reason: 'noop' };
+      if (from === 'main') return { ok: true, status: 200, reason: 'noop', snapshot: this.getSnapshot(playerId, vehicleId) };
       if (player.mainInventory.items.length >= player.mainInventory.maxSlots) {
         return { ok: false, status: 400, reason: 'main_inventory_full' };
       }
@@ -493,11 +570,19 @@ export class VehicleSecurityStore {
           return { ok: false, status: 400, reason: 'player_weight_limit_exceeded' };
         }
       }
+      normalizeSlotIndices(player.mainInventory.items, player.mainInventory.maxSlots);
+      const occupiedTarget = Number.isInteger(targetSlotIndex)
+        && targetSlotIndex >= 0
+        && targetSlotIndex < player.mainInventory.maxSlots
+        && !player.mainInventory.items.some(i => i.slotIndex === targetSlotIndex);
+      item.slotIndex = occupiedTarget
+        ? targetSlotIndex
+        : findFirstFreeSlot(player.mainInventory.items, player.mainInventory.maxSlots);
       if (sourceSlot) sourceSlot.item = null;
       else sourceList.splice(sourceIdx, 1);
       player.mainInventory.items.push(item);
     } else if (to === 'trunk') {
-      if (from === 'trunk') return { ok: true, status: 200, reason: 'noop' };
+      if (from === 'trunk') return { ok: true, status: 200, reason: 'noop', snapshot: this.getSnapshot(playerId, vehicleId) };
       if (vehicle.trunk.items.length >= vehicle.trunk.maxSlots) {
         return { ok: false, status: 400, reason: 'trunk_full' };
       }
@@ -505,6 +590,14 @@ export class VehicleSecurityStore {
       if (curTrunkW + itemWeight > vehicle.trunk.maxWeightKg + 1e-6) {
         return { ok: false, status: 400, reason: 'trunk_weight_limit_exceeded' };
       }
+      normalizeSlotIndices(vehicle.trunk.items, vehicle.trunk.maxSlots);
+      const occupiedTarget = Number.isInteger(targetSlotIndex)
+        && targetSlotIndex >= 0
+        && targetSlotIndex < vehicle.trunk.maxSlots
+        && !vehicle.trunk.items.some(i => i.slotIndex === targetSlotIndex);
+      item.slotIndex = occupiedTarget
+        ? targetSlotIndex
+        : findFirstFreeSlot(vehicle.trunk.items, vehicle.trunk.maxSlots);
       if (sourceSlot) sourceSlot.item = null;
       else sourceList.splice(sourceIdx, 1);
       vehicle.trunk.items.push(item);
@@ -542,7 +635,7 @@ export class VehicleSecurityStore {
     }
 
     let consumed = false;
-    if (item.category === 'consumable' || item.category === 'medical') {
+    if (item.category === 'consumable' || item.category === 'medical' || item.itemId === 'repair_kit') {
       if (item.quantity > 1) {
         item.quantity -= 1;
       } else {
@@ -559,5 +652,238 @@ export class VehicleSecurityStore {
       usedItem: { ...item },
       snapshot: this.getSnapshot(playerId, 'lc200_vxr_01')
     };
+  }
+
+  purchaseItem({ playerId = 'player_kairo_01', vehicleId = 'lc200_vxr_01', itemId, quantity = 1 } = {}) {
+    const player = this.players.get(playerId);
+    if (!player) return { ok: false, status: 404, reason: 'player_not_found' };
+
+    const unitPriceVL = STORE_PRICE_VL[itemId];
+    const def = ITEM_CATALOG[itemId];
+    if (!def || !Number.isFinite(unitPriceVL)) {
+      return { ok: false, status: 400, reason: 'invalid_item' };
+    }
+
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty < 1 || qty > def.maxStack) {
+      return { ok: false, status: 400, reason: 'invalid_quantity' };
+    }
+
+    const totalCostVL = unitPriceVL * qty;
+    const currentBalance = Number(player.balanceVL ?? 0);
+    if (currentBalance < totalCostVL) {
+      return { ok: false, status: 400, reason: 'insufficient_funds' };
+    }
+
+    const addedWeightKg = def.weightKg * qty;
+    const pocketItems = player.quickPockets.slots.map(s => s.item).filter(Boolean);
+    const curCarried = calcItemsWeight(player.mainInventory.items) + calcItemsWeight(pocketItems);
+    if (curCarried + addedWeightKg > player.mainInventory.maxWeightKg + 1e-6) {
+      return { ok: false, status: 400, reason: 'player_weight_limit_exceeded' };
+    }
+
+    normalizeSlotIndices(player.mainInventory.items, player.mainInventory.maxSlots);
+    let remaining = qty;
+
+    // 1. Tentar empilhar em pilhas existentes parciais
+    for (const existing of player.mainInventory.items) {
+      if (existing.itemId === itemId && existing.quantity < existing.maxStack) {
+        const room = existing.maxStack - existing.quantity;
+        const add = Math.min(room, remaining);
+        existing.quantity += add;
+        remaining -= add;
+        if (remaining <= 0) break;
+      }
+    }
+
+    // 2. Se sobrar quantidade, verificar slot livre
+    if (remaining > 0) {
+      if (player.mainInventory.items.length >= player.mainInventory.maxSlots) {
+        return { ok: false, status: 400, reason: 'main_inventory_full' };
+      }
+      const freeSlot = findFirstFreeSlot(player.mainInventory.items, player.mainInventory.maxSlots);
+      player.mainInventory.items.push(makeItemInstance(itemId, remaining, { slotIndex: freeSlot }));
+    }
+
+    player.balanceVL = currentBalance - totalCostVL;
+    return {
+      ok: true,
+      status: 200,
+      purchased: { itemId, name: def.name, quantity: qty },
+      totalCostVL,
+      snapshot: this.getSnapshot(playerId, vehicleId)
+    };
+  }
+
+  splitItem({
+    playerId = 'player_kairo_01',
+    vehicleId = 'lc200_vxr_01',
+    source = 'main',
+    instanceId,
+    splitQuantity,
+    physicalContext = null
+  } = {}) {
+    const player = this.players.get(playerId);
+    const vehicle = this.vehicles.get(vehicleId);
+    if (!player || !vehicle) return { ok: false, status: 404, reason: 'player_or_vehicle_not_found' };
+    if (source !== 'main' && source !== 'trunk') {
+      return { ok: false, status: 400, reason: 'cannot_split' };
+    }
+    if (source === 'trunk') {
+      const gate = this._validateTrunkPhysicalAccess(playerId, vehicle, physicalContext);
+      if (!gate.ok) return { ok: false, status: 403, reason: gate.reason };
+    }
+
+    const container = source === 'main' ? player.mainInventory : vehicle.trunk;
+    normalizeSlotIndices(container.items, container.maxSlots);
+    const item = container.items.find(i => i.instanceId === instanceId);
+    if (!item) return { ok: false, status: 404, reason: 'item_not_found' };
+
+    const qty = Number(splitQuantity);
+    if (!Number.isInteger(qty) || qty < 1 || qty >= item.quantity) {
+      return { ok: false, status: 400, reason: 'invalid_quantity' };
+    }
+    if (container.items.length >= container.maxSlots) {
+      return { ok: false, status: 400, reason: source === 'main' ? 'main_inventory_full' : 'trunk_full' };
+    }
+
+    const freeSlot = findFirstFreeSlot(container.items, container.maxSlots);
+    item.quantity -= qty;
+    container.items.push(
+      makeItemInstance(item.itemId, qty, {
+        slotIndex: freeSlot,
+        vehicleId: item.vehicleId,
+        keyCode: item.keyCode
+      })
+    );
+
+    return {
+      ok: true,
+      status: 200,
+      snapshot: this.getSnapshot(playerId, vehicleId)
+    };
+  }
+
+  deleteItem({
+    playerId = 'player_kairo_01',
+    vehicleId = 'lc200_vxr_01',
+    source = 'main',
+    instanceId,
+    slotIndex = null,
+    physicalContext = null
+  } = {}) {
+    const player = this.players.get(playerId);
+    const vehicle = this.vehicles.get(vehicleId);
+    if (!player || !vehicle) return { ok: false, status: 404, reason: 'player_or_vehicle_not_found' };
+
+    if (source === 'pocket') {
+      const slot = Number.isInteger(slotIndex)
+        ? player.quickPockets.slots[slotIndex]
+        : player.quickPockets.slots.find(s => s.item?.instanceId === instanceId);
+      if (!slot?.item) return { ok: false, status: 404, reason: 'item_not_found' };
+      if (slot.locked) return { ok: false, status: 403, reason: 'cannot_delete_locked' };
+      slot.item = null;
+    } else if (source === 'main' || source === 'trunk') {
+      if (source === 'trunk') {
+        const gate = this._validateTrunkPhysicalAccess(playerId, vehicle, physicalContext);
+        if (!gate.ok) return { ok: false, status: 403, reason: gate.reason };
+      }
+      const list = source === 'main' ? player.mainInventory.items : vehicle.trunk.items;
+      const idx = list.findIndex(i => i.instanceId === instanceId);
+      if (idx < 0) return { ok: false, status: 404, reason: 'item_not_found' };
+      list.splice(idx, 1);
+    } else {
+      return { ok: false, status: 400, reason: 'invalid_container' };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      snapshot: this.getSnapshot(playerId, vehicleId)
+    };
+  }
+
+  reorderItem({
+    playerId = 'player_kairo_01',
+    vehicleId = 'lc200_vxr_01',
+    from,
+    to,
+    instanceId,
+    fromSlotIndex = null,
+    targetSlotIndex = null,
+    physicalContext = null
+  } = {}) {
+    const player = this.players.get(playerId);
+    const vehicle = this.vehicles.get(vehicleId);
+    if (!player || !vehicle) return { ok: false, status: 404, reason: 'player_or_vehicle_not_found' };
+
+    // Se mudar de contentor, delegar para transferItem (garante regras físicas, peso e cadeados)
+    if (from !== to) {
+      return this.transferItem({
+        playerId,
+        vehicleId,
+        from,
+        to,
+        instanceId,
+        fromSlotIndex,
+        targetSlotIndex,
+        physicalContext
+      });
+    }
+
+    if (from === 'pocket') {
+      const dstIdx = Number(targetSlotIndex);
+      if (!Number.isInteger(dstIdx) || dstIdx < 0 || dstIdx >= player.quickPockets.slotCount) {
+        return { ok: false, status: 400, reason: 'invalid_slot_index' };
+      }
+      const srcSlot = Number.isInteger(fromSlotIndex)
+        ? player.quickPockets.slots[fromSlotIndex]
+        : player.quickPockets.slots.find(s => s.item?.instanceId === instanceId);
+      const dstSlot = player.quickPockets.slots[dstIdx];
+      if (!srcSlot?.item) return { ok: false, status: 404, reason: 'item_not_found' };
+      if (srcSlot.locked) return { ok: false, status: 403, reason: 'source_pocket_locked' };
+      if (dstSlot.locked) return { ok: false, status: 403, reason: 'target_pocket_locked' };
+      if (srcSlot === dstSlot) return { ok: true, status: 200, snapshot: this.getSnapshot(playerId, vehicleId) };
+      const tmp = dstSlot.item;
+      dstSlot.item = srcSlot.item;
+      srcSlot.item = tmp;
+      return { ok: true, status: 200, snapshot: this.getSnapshot(playerId, vehicleId) };
+    }
+
+    if (from === 'main' || from === 'trunk') {
+      if (from === 'trunk') {
+        const gate = this._validateTrunkPhysicalAccess(playerId, vehicle, physicalContext);
+        if (!gate.ok) return { ok: false, status: 403, reason: gate.reason };
+      }
+      const container = from === 'main' ? player.mainInventory : vehicle.trunk;
+      normalizeSlotIndices(container.items, container.maxSlots);
+      const dstSlot = Number(targetSlotIndex);
+      if (!Number.isInteger(dstSlot) || dstSlot < 0 || dstSlot >= container.maxSlots) {
+        return { ok: false, status: 400, reason: 'invalid_slot_index' };
+      }
+      const srcItem = container.items.find(i => i.instanceId === instanceId);
+      if (!srcItem) return { ok: false, status: 404, reason: 'item_not_found' };
+      const dstItem = container.items.find(i => i.slotIndex === dstSlot);
+      if (dstItem && dstItem !== srcItem) {
+        // Mesma família empilhável: juntar quantidades até maxStack
+        if (dstItem.itemId === srcItem.itemId && dstItem.quantity < dstItem.maxStack) {
+          const add = Math.min(dstItem.maxStack - dstItem.quantity, srcItem.quantity);
+          dstItem.quantity += add;
+          srcItem.quantity -= add;
+          if (srcItem.quantity <= 0) {
+            const idx = container.items.indexOf(srcItem);
+            if (idx >= 0) container.items.splice(idx, 1);
+          }
+        } else {
+          dstItem.slotIndex = srcItem.slotIndex;
+          srcItem.slotIndex = dstSlot;
+        }
+      } else {
+        srcItem.slotIndex = dstSlot;
+      }
+      return { ok: true, status: 200, snapshot: this.getSnapshot(playerId, vehicleId) };
+    }
+
+    return { ok: false, status: 400, reason: 'invalid_container' };
   }
 }
