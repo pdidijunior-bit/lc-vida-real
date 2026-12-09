@@ -48,15 +48,19 @@ export class LC200Textures {
         const c = createCanvas(256, 256);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#0f1216';
-        ctx.fillRect(0, 0, 256, 256);
+        const img = ctx.createImageData(256, 256);
+        const d = img.data;
+        for (let p = 0; p < d.length; p += 4) {
+          d[p] = 15; d[p + 1] = 18; d[p + 2] = 22; d[p + 3] = 255;
+        }
         for (let i = 0; i < 2800; i++) {
           const x = (i * 73) % 256;
           const y = (i * 139) % 256;
           const v = 20 + ((i * 17) % 28);
-          ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-          ctx.fillRect(x, y, 1, 1);
+          const idx = (y * 256 + x) * 4;
+          d[idx] = v; d[idx + 1] = v + 2; d[idx + 2] = v + 5; d[idx + 3] = 255;
         }
+        ctx.putImageData(img, 0, 0);
         return uploadTexture(gl, c, true);
       }),
 
@@ -147,14 +151,24 @@ export class LC200Textures {
         const c = createCanvas(256, 256);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#3a271c';
-        ctx.fillRect(0, 0, 256, 256);
+        const img = ctx.createImageData(256, 256);
+        const d = img.data;
+        for (let p = 0; p < d.length; p += 4) {
+          d[p] = 58; d[p + 1] = 39; d[p + 2] = 28; d[p + 3] = 255;
+        }
         for (let y = 0; y < 256; y += 8) {
           for (let x = 0; x < 256; x += 8) {
-            ctx.fillStyle = ((x + y) % 16 === 0) ? '#2b1c14' : '#473024';
-            ctx.fillRect(x + 2, y + 2, 2, 2);
+            const dark = (x + y) % 16 === 0;
+            const r = dark ? 43 : 71, g = dark ? 28 : 48, b = dark ? 20 : 36;
+            for (let dy = 2; dy < 4; dy++) {
+              for (let dx = 2; dx < 4; dx++) {
+                const idx = ((y + dy) * 256 + (x + dx)) * 4;
+                d[idx] = r; d[idx + 1] = g; d[idx + 2] = b;
+              }
+            }
           }
         }
+        ctx.putImageData(img, 0, 0);
         return uploadTexture(gl, c, true);
       }),
 

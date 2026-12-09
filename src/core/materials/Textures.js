@@ -18,9 +18,60 @@ export class Textures {
       'plaster', 'concrete', 'stone', 'marble', 'porcelain', 'ceramic',
       'brick', 'asphalt', 'sidewalk', 'paving', 'grass', 'soil'
     ]);
-    if (name === 'graffiti') return { w: 512, h: 256 };
+    if (name === 'graffiti') return { w: 256, h: 128 };
     if (name === 'signageAtlas') return { w: 1024, h: 512 };
-    return highRes.has(name) ? { w: 1024, h: 1024 } : { w: 512, h: 512 };
+    return highRes.has(name) ? { w: 512, h: 512 } : { w: 256, h: 256 };
+  }
+
+  _hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  _fillNoiseImageData(ctx, w, h, colors, count, minW, maxW, minH, maxH, minAlpha, maxAlpha, rand) {
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const baseRgb = this._hexToRgb(colors[0]);
+    const paletteRgb = colors.map(c => this._hexToRgb(c));
+    const totalPixels = w * h * 4;
+    const br = baseRgb[0], bg = baseRgb[1], bb = baseRgb[2];
+    for (let p = 0; p < totalPixels; p += 4) {
+      data[p] = br;
+      data[p + 1] = bg;
+      data[p + 2] = bb;
+      data[p + 3] = 255;
+    }
+
+    const alphaSpan = maxAlpha - minAlpha;
+    const wSpan = maxW - minW;
+    const hSpan = maxH - minH;
+    const palLen = paletteRgb.length;
+
+    for (let i = 0; i < count; i++) {
+      const rgb = paletteRgb[i % palLen];
+      const a = alphaSpan > 0 ? minAlpha + rand() * alphaSpan : minAlpha;
+      const invA = 1 - a;
+      const x0 = Math.floor(rand() * w);
+      const y0 = Math.floor(rand() * h);
+      const rw = Math.max(1, Math.round(minW + rand() * wSpan));
+      const rh = Math.max(1, Math.round(minH + rand() * hSpan));
+      const x1 = Math.min(w, x0 + rw);
+      const y1 = Math.min(h, y0 + rh);
+      const sr = rgb[0] * a;
+      const sg = rgb[1] * a;
+      const sb = rgb[2] * a;
+
+      for (let y = y0; y < y1; y++) {
+        let idx = (y * w + x0) * 4;
+        for (let x = x0; x < x1; x++) {
+          data[idx] = sr + data[idx] * invA;
+          data[idx + 1] = sg + data[idx + 1] * invA;
+          data[idx + 2] = sb + data[idx + 2] * invA;
+          idx += 4;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   get(name) {
@@ -61,14 +112,14 @@ export class Textures {
       signageAtlas: ['#161a21', '#222832', '#e9d8b4', '#c59d58']
     };
     const colors = palettes[name] || palettes.plaster;
-    ctx.fillStyle = colors[0];
-    ctx.fillRect(0, 0, w, h);
 
     let seed = 2166136261;
     for (const c of name) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
     const rand = createRandom(seed);
 
     if (name === 'wood' || name === 'treatedWood') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       const plankH = Math.floor(h / 8);
       for (let p = 0; p < 8; p++) {
         ctx.fillStyle = colors[p % colors.length];
@@ -78,29 +129,29 @@ export class Textures {
         ctx.globalAlpha = 0.45;
         ctx.fillRect(0, (p + 1) * plankH - 2, w, 2);
       }
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 120; i++) {
         ctx.globalAlpha = 0.22 + rand() * 0.35;
         ctx.fillStyle = colors[i % colors.length];
-        ctx.fillRect(0, rand() * h, w, 1.5 + rand() * 3.0);
+        ctx.fillRect(0, rand() * h, w, 1 + rand() * 2.2);
       }
     } else if (name === 'brushedMetal') {
-      for (let i = 0; i < 650; i++) {
-        ctx.globalAlpha = 0.14 + rand() * 0.18;
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.fillRect(0, rand() * h, w, 1 + rand() * 1.5);
-      }
+      this._fillNoiseImageData(ctx, w, h, colors, 280, w, w, 1, 2, 0.14, 0.32, rand);
     } else if (name === 'marble') {
-      for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 20; i++) {
         ctx.strokeStyle = i % 2 === 0 ? '#c9beb0' : '#ffffff';
         ctx.globalAlpha = 0.24 + rand() * 0.24;
-        ctx.lineWidth = 1 + rand() * 3.2;
+        ctx.lineWidth = 1 + rand() * 2.5;
         ctx.beginPath();
         const sy = rand() * h;
         ctx.moveTo(0, sy);
-        ctx.bezierCurveTo(w * 0.3, rand() * h, w * 0.65, rand() * h, w, sy + (rand() - 0.5) * 260);
+        ctx.bezierCurveTo(w * 0.3, rand() * h, w * 0.65, rand() * h, w, sy + (rand() - 0.5) * (h * 0.25));
         ctx.stroke();
       }
     } else if (name === 'ceramic' || name === 'porcelain') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       const tile = w / 8;
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
@@ -112,11 +163,15 @@ export class Textures {
       ctx.globalAlpha = 0.28;
       ctx.strokeStyle = '#9e978d';
       ctx.lineWidth = 2;
+      ctx.beginPath();
       for (let g = 0; g <= w; g += tile) {
-        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, h); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(w, g); ctx.stroke();
+        ctx.moveTo(g, 0); ctx.lineTo(g, h);
+        ctx.moveTo(0, g); ctx.lineTo(w, g);
       }
+      ctx.stroke();
     } else if (name === 'azulejo') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       const tile = w / 8;
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
@@ -133,130 +188,137 @@ export class Textures {
       const bh = h / rows, bw = w / cols;
       ctx.fillStyle = '#bfb6a8';
       ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 0.88;
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (bw * 0.5);
         for (let c = -1; c <= cols; c++) {
-          ctx.globalAlpha = 0.88;
           ctx.fillStyle = colors[(r * 3 + c + 8) % 3];
-          ctx.fillRect(c * bw + off + 3, r * bh + 3, bw - 6, bh - 6);
+          ctx.fillRect(c * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
         }
       }
     } else if (name === 'paving') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       const rows = 16, cols = 12;
       const ph = h / rows, pw = w / cols;
+      ctx.globalAlpha = 0.72;
       for (let r = 0; r < rows; r++) {
         const off = (r % 2) * (pw * 0.5);
         for (let c = -1; c <= cols; c++) {
-          ctx.globalAlpha = 0.72;
           ctx.fillStyle = colors[(r + c + 12) % colors.length];
-          ctx.fillRect(c * pw + off + 2, r * ph + 2, pw - 4, ph - 4);
+          ctx.fillRect(c * pw + off + 1.5, r * ph + 1.5, pw - 3, ph - 3);
         }
       }
     } else if (name === 'bark') {
-      for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 160; i++) {
         ctx.globalAlpha = 0.42 + rand() * 0.4;
         ctx.fillStyle = colors[i % colors.length];
-        ctx.fillRect(0, i * (h / 240), w, 1 + rand() * 2.5);
-        ctx.fillRect(rand() * w, 0, 2 + rand() * 4, h);
+        ctx.fillRect(0, i * (h / 160), w, 1 + rand() * 2);
+        ctx.fillRect(rand() * w, 0, 1.5 + rand() * 3, h);
       }
     } else if (name === 'grass' || name === 'foliage') {
-      for (let i = 0; i < 4200; i++) {
-        const x = rand() * w, y = rand() * h;
-        ctx.strokeStyle = colors[i % colors.length];
-        ctx.globalAlpha = 0.52;
-        ctx.lineWidth = 1.2 + rand() * 1.4;
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
+      const bladeCount = name === 'grass' ? 1600 : 900;
+      const perColor = Math.ceil(bladeCount / colors.length);
+      ctx.globalAlpha = 0.52;
+      ctx.lineWidth = 1.4;
+      for (let c = 0; c < colors.length; c++) {
+        ctx.strokeStyle = colors[c];
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + (rand() - 0.5) * 6, y - 4 - rand() * 12);
+        for (let i = 0; i < perColor; i++) {
+          const x = rand() * w, y = rand() * h;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (rand() - 0.5) * 5, y - 3 - rand() * 9);
+        }
         ctx.stroke();
       }
     } else if (name === 'sidewalk') {
-      for (let i = 0; i < 3600; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.globalAlpha = 0.14;
-        ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 5, 2 + rand() * 5);
-      }
+      this._fillNoiseImageData(ctx, w, h, colors, 1800, 1, 4, 1, 4, 0.14, 0.14, rand);
       ctx.globalAlpha = 0.24;
       ctx.strokeStyle = '#7c7870';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2;
       const step = w / 4;
+      ctx.beginPath();
       for (let g = 0; g <= w; g += step) {
-        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, h); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(w, g); ctx.stroke();
+        ctx.moveTo(g, 0); ctx.lineTo(g, h);
+        ctx.moveTo(0, g); ctx.lineTo(w, g);
       }
+      ctx.stroke();
     } else if (name === 'solar') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 0.50;
       ctx.strokeStyle = '#7da5d9';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       const step = w / 8;
+      ctx.beginPath();
       for (let g = 0; g <= w; g += step) {
-        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, h); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(w, g); ctx.stroke();
+        ctx.moveTo(g, 0); ctx.lineTo(g, h);
+        ctx.moveTo(0, g); ctx.lineTo(w, g);
       }
+      ctx.stroke();
     } else if (name === 'stone') {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
       const rows = 10, cols = 5;
       const sh = h / rows, sw = w / cols;
+      ctx.globalAlpha = 0.68;
       for (let row = 0; row < rows; row++) {
         const y = row * sh;
         const offset = (row % 2) * (sw * 0.5);
         for (let col = -1; col <= cols; col++) {
-          ctx.globalAlpha = 0.68;
           ctx.fillStyle = colors[(row + col + 8) % colors.length];
-          ctx.fillRect(col * sw + offset + 3, y + 3, sw - 6, sh - 6);
+          ctx.fillRect(col * sw + offset + 2, y + 2, sw - 4, sh - 4);
         }
       }
     } else if (name === 'concrete' || name === 'polishedConcrete') {
-      for (let i = 0; i < 4200; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.globalAlpha = rand() * 0.16;
-        ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 6, 2 + rand() * 5);
-      }
-      // Architectural formwork joints & tie-hole dots
+      this._fillNoiseImageData(ctx, w, h, colors, 2000, 1, 5, 1, 4, 0.02, 0.16, rand);
       ctx.globalAlpha = name === 'polishedConcrete' ? 0.14 : 0.22;
       ctx.strokeStyle = '#8b8880';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       const panel = w / 4;
+      ctx.beginPath();
       for (let g = 0; g <= w; g += panel) {
-        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, h); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(w, g); ctx.stroke();
+        ctx.moveTo(g, 0); ctx.lineTo(g, h);
+        ctx.moveTo(0, g); ctx.lineTo(w, g);
       }
+      ctx.stroke();
     } else if (name === 'asphalt') {
-      for (let i = 0; i < 7500; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.globalAlpha = 0.12 + rand() * 0.18;
-        ctx.fillRect(rand() * w, rand() * h, 1.5 + rand() * 3, 1.5 + rand() * 3);
-      }
+      this._fillNoiseImageData(ctx, w, h, colors, 3400, 1, 3, 1, 3, 0.12, 0.30, rand);
     } else if (name === 'graffiti') {
-      for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = colors[0];
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 20; i++) {
         ctx.strokeStyle = colors[1 + (i % 5)];
         ctx.globalAlpha = 0.85;
-        ctx.lineWidth = 4 + rand() * 10;
+        ctx.lineWidth = 3 + rand() * 7;
         ctx.beginPath();
         ctx.moveTo(rand() * w, rand() * h);
         ctx.bezierCurveTo(rand() * w, rand() * h, rand() * w, rand() * h, rand() * w, rand() * h);
         ctx.stroke();
       }
     } else if (name === 'residentialGlass') {
-      // Deep obsidian smoked architectural glass texture: subtle vertical interior-depth mask in RGB
-      // Daytime albedo stays near-black via uColor; nighttime uEmissionMask softly warms center interior depth.
       ctx.fillStyle = '#383d46';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 8; i++) {
         const shade = i % 2 === 0 ? '#5c626d' : '#434852';
         ctx.fillStyle = shade;
         ctx.globalAlpha = 0.55;
-        ctx.fillRect((w / 8) * i, h * 0.06, w / 8 - 4, h * 0.88);
+        ctx.fillRect((w / 8) * i, h * 0.06, w / 8 - 3, h * 0.88);
       }
       ctx.fillStyle = '#a8b0bc';
       ctx.globalAlpha = 0.35;
       ctx.fillRect(w * 0.14, h * 0.18, w * 0.72, h * 0.64);
       ctx.globalAlpha = 0.55;
       ctx.strokeStyle = '#1d2128';
-      ctx.lineWidth = 18;
-      ctx.strokeRect(9, 9, w - 18, h - 18);
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, w - 12, h - 12);
       ctx.globalAlpha = 0.14;
       ctx.strokeStyle = '#d4e2f2';
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(w * 0.14, h * 0.86);
       ctx.lineTo(w * 0.44, h * 0.14);
@@ -327,11 +389,7 @@ export class Textures {
         font: '700 36px "Segoe UI", Arial, sans-serif'
       });
     } else {
-      for (let i = 0; i < 4800; i++) {
-        ctx.fillStyle = colors[i % colors.length];
-        ctx.globalAlpha = rand() * 0.18;
-        ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 6, 2 + rand() * 4);
-      }
+      this._fillNoiseImageData(ctx, w, h, colors, 2200, 1, 5, 1, 3, 0.02, 0.18, rand);
     }
 
     ctx.globalAlpha = 1;

@@ -156,4 +156,24 @@ export class Materials {
     this._palette = m;
     return m;
   }
+
+  async paletteAsync(yieldFn) {
+    if (this._palette) return this._palette;
+    const maps = [
+      'soil', 'grass', 'asphalt', 'sidewalk',
+      'concrete', 'paving', 'polishedConcrete', 'stone',
+      'marble', 'ceramic', 'porcelain', 'azulejo',
+      'brick', 'wood', 'treatedWood', 'plaster',
+      'roof', 'graphite', 'brushedMetal', 'solar',
+      'residentialGlass', 'signageAtlas', 'bark', 'foliage',
+      'graffiti'
+    ];
+    for (let i = 0; i < maps.length; i += 4) {
+      for (let j = i; j < Math.min(i + 4, maps.length); j++) {
+        this.textures.get(maps[j]);
+      }
+      if (yieldFn) await yieldFn();
+    }
+    return this.palette();
+  }
 }

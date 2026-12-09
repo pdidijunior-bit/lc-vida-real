@@ -35,7 +35,7 @@ let playerState = null;
 let attempt = 0;
 let isInitializing = false;
 
-const STARTUP_TIMEOUT_MS = 25000;
+const STARTUP_TIMEOUT_MS = 45000;
 
 function progress(message) {
   if (status) status.textContent = message;
@@ -245,13 +245,14 @@ async function initialize() {
 
     stage = 'texturas e materiais';
     setLoadingMessage('A compilar materiais e texturas…');
-    new Materials(engine).palette();
-    await nextFrameYield();
+    await new Materials(engine).paletteAsync(() => nextFrameYield(16));
+    await nextFrameYield(16);
 
     stage = 'construção do condomínio';
     setLoadingMessage('A preparar o condomínio…');
     scene = new TalatonaVilaNobre(engine).initialize();
     hud.setCustomization(scene.customization);
+    await nextFrameYield(16);
 
     purchaseManager = new PurchaseManager(session, {
       audioEngine: scene.vehicleAudio,
@@ -452,7 +453,7 @@ async function initialize() {
     progress('LC ENGINE · A RENDERIZAR PRIMEIRO FRAME…');
     setLoadingMessage('A renderizar Talatona Vila Nobre…');
     stage = 'primeiro frame WebGL';
-    await engine.renderFirstFrame();
+    await engine.renderFirstFrame(20000);
     if (attempt !== runId) return;
 
     completed = true;
