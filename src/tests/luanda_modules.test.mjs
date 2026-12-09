@@ -169,15 +169,17 @@ test('Módulo 1 & 2: HUD state isolation on foot, 4 driving modes (500 km/h Spor
     const restOffset = physics.suspension.rideHeightOffset;
     assert.ok(restOffset > 0.08, `SUV lift expected > 0.08m, got ${restOffset}`);
 
-    // 4. Manual Gearbox 'M' mode shifting M1..M8
-    controller.setGearMode('M');
-    assert.equal(controller.getTelemetry().gearLabel, 'M1');
-    controller.shiftUp();
-    assert.equal(controller.getTelemetry().gearLabel, 'M2');
-    controller.shiftUp();
-    assert.equal(controller.getTelemetry().gearLabel, 'M3');
-    controller.shiftDown();
-    assert.equal(controller.getTelemetry().gearLabel, 'M2');
+    // 4. Physical 6-speed H-pattern manual gearbox: clutch required, N -> 1 -> 2 -> 3 -> 2 -> R
+    assert.equal(controller.getTelemetry().gearLabel, 'N');
+    assert.equal(controller.setGearMode('1', 0.0), false, 'Shifting without clutch must be blocked');
+    assert.equal(controller.setGearMode('1', 1.0), true, 'Shifting into 1st with clutch must succeed');
+    assert.equal(controller.getTelemetry().gearLabel, '1');
+    assert.equal(controller.shiftUp(1.0), true);
+    assert.equal(controller.getTelemetry().gearLabel, '2');
+    assert.equal(controller.shiftUp(1.0), true);
+    assert.equal(controller.getTelemetry().gearLabel, '3');
+    assert.equal(controller.shiftDown(1.0), true);
+    assert.equal(controller.getTelemetry().gearLabel, '2');
 
     // 5. 5 Camera Modes
     const seenModes = new Set([controller.cameraRig.cameraMode]);
@@ -190,9 +192,9 @@ test('Módulo 1 & 2: HUD state isolation on foot, 4 driving modes (500 km/h Spor
     collisionSystem.addWalkableSurface('sidewalk_ahead', -10, 10, 5, 110, 0.15, { surfaceType: 'sidewalk' });
     collisionSystem.addStaticAABB('sidewalk_curb_box', [-10, 0, 5], [10, 0.15, 110]);
     controller.setDrivingMode('Comfort');
-    controller.setGearMode('D');
+    controller.setGearMode('1', 1.0);
     for (let i = 0; i < 240; i++) {
-      controller.handleCommand({ throttle: 0.75, brake: 0, clutch: 0, moveX: 0, moveY: 0.75 });
+      controller.handleCommand({ throttle: 0.85, brake: 0, clutch: 0, steerAxis: 0, moveX: 0, moveY: 0.85 });
       physics.fixedPreStep(1 / 60, [0, -9.81, 0]);
       physics.fixedMoveAndCollide(1 / 60, collisionSystem);
     }

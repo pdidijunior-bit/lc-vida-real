@@ -35,7 +35,7 @@ let playerState = null;
 let attempt = 0;
 let isInitializing = false;
 
-const STARTUP_TIMEOUT_MS = 45000;
+const STARTUP_TIMEOUT_MS = 60000;
 
 function progress(message) {
   if (status) status.textContent = message;
@@ -46,7 +46,7 @@ function setLoadingMessage(message) {
   if (label) label.textContent = message;
 }
 
-function nextFrameYield(fallbackMs = 120) {
+function nextFrameYield(fallbackMs = 48) {
   return new Promise(resolve => {
     let done = false;
     let rafId = 0;
@@ -284,6 +284,17 @@ async function initialize() {
       activeVehicleCtrl.onIgnitionNeeded = () => {
         inventoryHud?.showToast('Ligue a ignição com a chave [I] ou no botão START para conduzir.', 'warn');
       };
+      activeVehicleCtrl.onShiftBlocked = reason => {
+        if (reason === 'clutch_required') {
+          inventoryHud?.showToast('Pressione a embraiagem [C] ou pedal EMB. para mudar de marcha.', 'warn');
+        } else if (reason === 'shift_blocked_speed_reverse') {
+          inventoryHud?.showToast('Trave antes de engrenar Marcha-atrás (R).', 'warn');
+        } else if (reason === 'shift_blocked_speed_forward') {
+          inventoryHud?.showToast('Imobilize o SUV antes de engrenar marcha à frente.', 'warn');
+        } else if (reason === 'downshift_overrev') {
+          inventoryHud?.showToast('Rotação demasiado alta para reduzir esta mudança.', 'warn');
+        }
+      };
     }
 
     session.onChange(snap => {
@@ -424,7 +435,7 @@ async function initialize() {
           physicsDebug
         });
         const vc = scene.vehicleManager?.getActiveController?.();
-        vehicleHud?.update(vc);
+        vehicleHud?.update(vc, dt);
         inventoryHud?.updateContext(vc, scene.playerController);
 
         if (promptBtn) {
@@ -450,10 +461,17 @@ async function initialize() {
       throw new Error(`Validação falhou: ${validation.failures.join(' | ')}`);
     }
 
+    stage = 'preparação de lotes WebGL';
+    setLoadingMessage('A preparar geometria estática WebGL…');
+    if (!engine.renderer.batches) {
+      engine.renderer._buildBatches(engine.objects);
+    }
+    await nextFrameYield(16);
+
     progress('LC ENGINE · A RENDERIZAR PRIMEIRO FRAME…');
     setLoadingMessage('A renderizar Talatona Vila Nobre…');
     stage = 'primeiro frame WebGL';
-    await engine.renderFirstFrame(20000);
+    await engine.renderFirstFrame(25000);
     if (attempt !== runId) return;
 
     completed = true;

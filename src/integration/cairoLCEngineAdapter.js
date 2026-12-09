@@ -160,10 +160,18 @@ export class CairoLCEngineAdapter {
   }
 
   setHeadVisible(visible) {
+    let becameVisible = false;
     this.rig?.setHeadVisible?.(visible);
     for (let i = 0; i < this._partEntries.length; i++) {
       const entry = this._partEntries[i];
-      entry.dyn.visible = entry.part.visible !== false;
+      const nextVis = entry.part.visible !== false;
+      if (nextVis && !entry.dyn.visible) {
+        becameVisible = true;
+      }
+      entry.dyn.visible = nextVis;
+    }
+    if (becameVisible) {
+      this.updateSkinning();
     }
   }
 

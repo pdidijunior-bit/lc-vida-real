@@ -64,14 +64,36 @@ export class CenterConsole {
       maxDistSq: 2500
     });
 
-    const GEAR_ANGLES = { P: 0.24, R: 0.10, N: 0.0, D: -0.14, S: -0.24, M: -0.18 };
-    let currentPitch = GEAR_ANGLES.P;
+    let currentPitch = 0;
+    let currentRoll = 0;
 
     return {
-      update(gearMode, dt = 0.016) {
-        const target = GEAR_ANGLES[gearMode] ?? GEAR_ANGLES.D;
-        currentPitch += (target - currentPitch) * Math.min(1, dt * 14);
-        shifterNode.setRotation(currentPitch, 0, 0);
+      update(gateCoordsOrMode, dt = 0.016) {
+        let gx = 0;
+        let gz = 0;
+        if (gateCoordsOrMode && typeof gateCoordsOrMode === 'object') {
+          gx = gateCoordsOrMode.x ?? 0;
+          gz = gateCoordsOrMode.z ?? 0;
+        } else {
+          const fallback = {
+            R: [-1.0, 1.0],
+            N: [0, 0],
+            '1': [-0.35, 1.0],
+            '2': [-0.35, -1.0],
+            '3': [0.35, 1.0],
+            '4': [0.35, -1.0],
+            '5': [1.0, 1.0],
+            '6': [1.0, -1.0]
+          }[gateCoordsOrMode] ?? [0, 0];
+          gx = fallback[0];
+          gz = fallback[1];
+        }
+        const targetPitch = gz * 0.22;  // +pitch leans forward (+Z) into odd/R gates; -pitch pulls back into 2/4/6
+        const targetRoll = -gx * 0.16;  // roll tilts across left-right H columns
+        const alpha = Math.min(1, dt * 16);
+        currentPitch += (targetPitch - currentPitch) * alpha;
+        currentRoll += (targetRoll - currentRoll) * alpha;
+        shifterNode.setRotation(currentPitch, 0, currentRoll);
       }
     };
   }

@@ -175,15 +175,17 @@ export class Renderer {
         vec2 uv = vUV * uUVScale;
         vec4 tex = mix(vec4(1.0), texture2D(uTexture, uv), uUseTexture);
         vec3 n = normalize(vNormal);
+        vec3 camDelta = uCameraPos - vWorldPos;
+        float dist = length(camDelta);
 
-        // Tangent-free normal perturbation: dedicated normalMap when present, else albedo height gradient
+        // Tangent-free normal perturbation: dedicated normalMap when present, else near-field albedo height gradient
         if (uUseNormalMap > 0.5 && uNormalScale > 0.005) {
           vec3 mapN = texture2D(uNormalMap, uv).xyz * 2.0 - 1.0;
           vec3 refUp = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
           vec3 tangent = normalize(cross(refUp, n));
           vec3 bitangent = cross(n, tangent);
           n = normalize(n + (tangent * mapN.x + bitangent * mapN.y) * uNormalScale);
-        } else if (uUseTexture > 0.5 && uNormalScale > 0.01) {
+        } else if (uUseTexture > 0.5 && uNormalScale > 0.01 && dist < 55.0) {
           float eps = 0.0025;
           float hC = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
           float hX = dot(texture2D(uTexture, uv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
@@ -195,11 +197,11 @@ export class Renderer {
         }
 
         vec3 l = normalize(uSunDirection);
-        vec3 v = normalize(uCameraPos - vWorldPos);
+        vec3 v = camDelta / max(dist, 0.0001);
         vec3 h = normalize(l + v);
 
         // Subtle deterministic macro surface tonal variation (prevents tiled flatness on large surfaces)
-        float toneNoise = hash21(floor(vWorldPos.xz * 0.12)) - 0.5;
+        float toneNoise = uVariation > 0.001 ? (hash21(floor(vWorldPos.xz * 0.12)) - 0.5) : 0.0;
         vec3 base = uColor * tex.rgb * vColor * (1.0 + toneNoise * uVariation);
 
         // Ground contact ambient occlusion & recessed vertical shading
@@ -216,18 +218,25 @@ export class Renderer {
         float specStrength = mix(0.04, 0.90, max(uMetalness, gloss * 0.6)) * (0.25 + 0.75 * gloss);
         float spec = pow(max(dot(n, h), 0.0), shininess) * specStrength * step(0.0, diffuse);
 
-        // Schlick Fresnel sky/horizon reflection & sun specular glint for dark architectural glass, marble & metal
         float ndotv = max(dot(n, v), 0.0);
-        vec3 reflDir = reflect(-v, n);
-        float baseF0 = uReflectivity * uReflectivity * 0.14;
-        float fresnel = mix(baseF0, uReflectivity, pow(1.0 - ndotv, 3.2));
-        float skyMix = smoothstep(-0.15, 0.65, reflDir.y);
-        vec3 horizonColor = mix(uFogColor * 0.90, vec3(0.86, 0.90, 0.95), 0.24 * uSun);
-        vec3 envRefl = mix(horizonColor, uSkyColor * 1.22, skyMix);
-        float sunRefl = pow(max(dot(reflDir, l), 0.0), 56.0) * uReflectivity * uSun * 0.42;
+        vec3 envTerm = vec3(0.0);
+        float sunRefl = 0.0;
+        if (uReflectivity > 0.01) {
+          // Schlick Fresnel sky/horizon reflection & sun specular glint for glass, marble & metal
+          vec3 reflDir = reflect(-v, n);
+          float baseF0 = uReflectivity * uReflectivity * 0.14;
+          float fresnel = mix(baseF0, uReflectivity, pow(1.0 - ndotv, 3.2));
+          float skyMix = smoothstep(-0.15, 0.65, reflDir.y);
+          vec3 horizonColor = mix(uFogColor * 0.90, vec3(0.86, 0.90, 0.95), 0.24 * uSun);
+          vec3 envRefl = mix(horizonColor, uSkyColor * 1.22, skyMix);
+          envTerm = envRefl * fresnel * (0.28 + 0.72 * uSun);
+          sunRefl = pow(max(dot(reflDir, l), 0.0), 56.0) * uReflectivity * uSun * 0.42;
+        }
 
         // Grazing velvet/skin subsurface sheen
-        vec3 sheenTerm = uSheenColor * (uSheen * pow(1.0 - ndotv, 2.6) * (0.35 + 0.65 * uSun));
+        vec3 sheenTerm = uSheen > 0.01
+          ? uSheenColor * (uSheen * pow(1.0 - ndotv, 2.6) * (0.35 + 0.65 * uSun))
+          : vec3(0.0);
 
         float glowWeight = mix(1.0, mix(0.22, 1.0, tex.r), uEmissionMask);
         vec3 headLightAdd = vec3(0.0);
@@ -238,13 +247,12 @@ export class Renderer {
         }
         vec3 lit = base * (ambientLight + uSunColor * diffuse * uSun * (1.0 - uMetalness * 0.35))
           + uSunColor * spec * uSun
-          + envRefl * fresnel * (0.28 + 0.72 * uSun)
+          + envTerm
           + uSunColor * sunRefl
           + sheenTerm
           + headLightAdd
           + uEmission * (uEmissionIntensity * glowWeight);
 
-        float dist = length(uCameraPos - vWorldPos);
         float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity, 1.4)), 0.0, 0.80);
         vec3 finalColor = mix(lit, uFogColor, fogFactor);
 
@@ -466,9 +474,39 @@ export class Renderer {
         const m8 = m[8], m9 = m[9], m10 = m[10];
         const m12 = m[12], m13 = m[13], m14 = m[14];
 
+        const isPureTranslation =
+          m0 === 1 && m5 === 1 && m10 === 1 &&
+          m1 === 0 && m2 === 0 && m4 === 0 && m6 === 0 && m8 === 0 && m9 === 0;
+
+        if (isPureTranslation) {
+          for (let i = 0; i < src.length; i += 8) {
+            const tx = src[i] + m12;
+            const ty = src[i + 1] + m13;
+            const tz = src[i + 2] + m14;
+
+            if (tx < minX) minX = tx;
+            if (ty < minY) minY = ty;
+            if (tz < minZ) minZ = tz;
+            if (tx > maxX) maxX = tx;
+            if (ty > maxY) maxY = ty;
+            if (tz > maxZ) maxZ = tz;
+
+            data[offset++] = tx;
+            data[offset++] = ty;
+            data[offset++] = tz;
+            data[offset++] = src[i + 3];
+            data[offset++] = src[i + 4];
+            data[offset++] = src[i + 5];
+            data[offset++] = src[i + 6];
+            data[offset++] = src[i + 7];
+          }
+          continue;
+        }
+
         const sx2 = (m0 * m0 + m1 * m1 + m2 * m2) || 1;
         const sy2 = (m4 * m4 + m5 * m5 + m6 * m6) || 1;
         const sz2 = (m8 * m8 + m9 * m9 + m10 * m10) || 1;
+        const unitScale = Math.abs(sx2 - 1) < 1e-4 && Math.abs(sy2 - 1) < 1e-4 && Math.abs(sz2 - 1) < 1e-4;
 
         const n0 = m0 / sx2, n1 = m1 / sx2, n2 = m2 / sx2;
         const n4 = m4 / sy2, n5 = m5 / sy2, n6 = m6 / sy2;
@@ -492,14 +530,20 @@ export class Renderer {
           const vx = n0 * nx + n4 * ny + n8 * nz;
           const vy = n1 * nx + n5 * ny + n9 * nz;
           const vz = n2 * nx + n6 * ny + n10 * nz;
-          const len = Math.hypot(vx, vy, vz) || 1;
 
           data[offset++] = tx;
           data[offset++] = ty;
           data[offset++] = tz;
-          data[offset++] = vx / len;
-          data[offset++] = vy / len;
-          data[offset++] = vz / len;
+          if (unitScale) {
+            data[offset++] = vx;
+            data[offset++] = vy;
+            data[offset++] = vz;
+          } else {
+            const len = Math.hypot(vx, vy, vz) || 1;
+            data[offset++] = vx / len;
+            data[offset++] = vy / len;
+            data[offset++] = vz / len;
+          }
           data[offset++] = src[i + 6];
           data[offset++] = src[i + 7];
         }

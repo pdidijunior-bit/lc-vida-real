@@ -141,6 +141,7 @@ export class CharacterController {
   }
 
   fixedPreStep(dt, gravity) {
+    if (this.body.sleeping) return;
     if (this._jumpBuffer > 0) this._jumpBuffer = Math.max(0, this._jumpBuffer - dt);
     if (this._landTimer > 0) this._landTimer = Math.max(0, this._landTimer - dt);
     if (this.grounded) {
@@ -222,6 +223,7 @@ export class CharacterController {
   }
 
   fixedMoveAndCollide(dt, collisionSystem) {
+    if (this.body.sleeping) return;
     const wasGrounded = this.grounded;
     if (!wasGrounded && this.body.velocity[1] < 0) {
       this._maxFallSpeed = Math.max(this._maxFallSpeed, Math.abs(this.body.velocity[1]));
@@ -275,6 +277,7 @@ export class CharacterController {
   }
 
   fixedPostStep(dt) {
+    if (this.body.sleeping) return;
     const vx = this.body.velocity[0];
     const vz = this.body.velocity[2];
     const hSpeed = Math.hypot(vx, vz);
@@ -323,6 +326,7 @@ export class CharacterController {
   }
 
   updateVisualInterpolation(alpha = 1) {
+    if (this.body.sleeping) return;
     const t = Math.max(0, Math.min(1, alpha));
     const halfH = this.config.capsuleHeight * 0.5;
     const p = this.body.position;

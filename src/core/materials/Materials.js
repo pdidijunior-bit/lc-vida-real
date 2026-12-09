@@ -168,8 +168,8 @@ export class Materials {
       'residentialGlass', 'signageAtlas', 'bark', 'foliage',
       'graffiti'
     ];
-    for (let i = 0; i < maps.length; i += 4) {
-      for (let j = i; j < Math.min(i + 4, maps.length); j++) {
+    for (let i = 0; i < maps.length; i += 8) {
+      for (let j = i; j < Math.min(i + 8, maps.length); j++) {
         this.textures.get(maps[j]);
       }
       if (yieldFn) await yieldFn();

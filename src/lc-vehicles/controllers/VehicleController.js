@@ -13,6 +13,7 @@ export const VEHICLE_OCCUPANCY_STATES = Object.freeze({
 
 const ADAPTER_TO_OCCUPANCY = Object.freeze({
   on_foot: VEHICLE_OCCUPANCY_STATES.ON_FOOT,
+  approaching: VEHICLE_OCCUPANCY_STATES.ENTERING_VEHICLE,
   entering: VEHICLE_OCCUPANCY_STATES.ENTERING_VEHICLE,
   seated: VEHICLE_OCCUPANCY_STATES.IN_VEHICLE,
   exiting: VEHICLE_OCCUPANCY_STATES.EXITING_VEHICLE
@@ -106,35 +107,53 @@ export class VehicleController {
     return mode;
   }
 
-  setGearMode(mode) {
-    if (!this.isControllingVehicle() || !this.isAuthorized() || this.isLocked()) return false;
-    const ok = this.vehicle.powertrain.transmission.setMode(mode, this.physics.state.forwardSpeedMps);
+  setGearMode(mode, clutchInput = null) {
+    if (!this.isControllingVehicle() || this.characterAdapter.seatRole === 'passenger') return false;
+    if (!this.isAuthorized() || this.isLocked()) return false;
+    const clutch = clutchInput ?? this.physics.controls.clutch ?? 0;
+    const ok = this.vehicle.powertrain.transmission.setGear(mode, {
+      vehicleSpeedMps: this.physics.state.forwardSpeedMps,
+      clutchInput: clutch
+    });
     if (!ok) {
       this.audioEngine?.playStarterFault?.();
       this.onShiftBlocked?.(this.vehicle.powertrain.transmission.lastShiftBlockedReason);
       return false;
     }
     this.audioEngine?.playGearShift?.();
-    if (mode === 'P') {
-      this.vehicle.powertrain.brakes.setParkingBrake(true);
-    } else {
+    if (this.vehicle.powertrain.transmission.slot !== 'N') {
       this.vehicle.powertrain.brakes.setParkingBrake(false);
     }
     return true;
   }
 
-  shiftUp() {
-    if (!this.isControllingVehicle()) return false;
-    const ok = this.vehicle.powertrain.transmission.shiftUp();
-    if (ok) this.audioEngine?.playGearShift?.();
+  shiftUp(clutchInput = null) {
+    if (!this.isControllingVehicle() || this.characterAdapter.seatRole === 'passenger') return false;
+    const clutch = clutchInput ?? this.physics.controls.clutch ?? 0;
+    const ok = this.vehicle.powertrain.transmission.shiftUp(clutch, this.physics.state.forwardSpeedMps);
+    if (ok) {
+      this.audioEngine?.playGearShift?.();
+    } else {
+      this.audioEngine?.playStarterFault?.();
+      this.onShiftBlocked?.(this.vehicle.powertrain.transmission.lastShiftBlockedReason);
+    }
     return ok;
   }
 
-  shiftDown() {
-    if (!this.isControllingVehicle()) return false;
-    const ok = this.vehicle.powertrain.transmission.shiftDown(this.vehicle.powertrain.engine.rpm);
-    if (ok) this.audioEngine?.playGearShift?.();
-    else this.audioEngine?.playStarterFault?.();
+  shiftDown(clutchInput = null) {
+    if (!this.isControllingVehicle() || this.characterAdapter.seatRole === 'passenger') return false;
+    const clutch = clutchInput ?? this.physics.controls.clutch ?? 0;
+    const ok = this.vehicle.powertrain.transmission.shiftDown(
+      this.vehicle.powertrain.engine.rpm,
+      clutch,
+      this.physics.state.forwardSpeedMps
+    );
+    if (ok) {
+      this.audioEngine?.playGearShift?.();
+    } else {
+      this.audioEngine?.playStarterFault?.();
+      this.onShiftBlocked?.(this.vehicle.powertrain.transmission.lastShiftBlockedReason);
+    }
     return ok;
   }
 
@@ -162,14 +181,21 @@ export class VehicleController {
 
     return {
       occupancyState: this.getOccupancyState(),
+      seatRole: this.characterAdapter.seatRole,
       drivingMode: this.physics.drivingMode,
+      driveLayout: drive.driveLayout ?? 'RWD',
       speedMps: phys.speedMps,
       speedKmh,
       rpm: eng.rpm,
       redlineRpm: eng.redlineRpm,
-      gearMode: tx.mode,
+      gearMode: tx.slot,
+      gearSlot: tx.slot,
       gear: tx.gear,
       gearLabel: tx.getGearLabel(),
+      gateCoords: tx.getGateCoords(),
+      clutchRequiredRatio: tx.clutchRequiredRatio ?? 0.65,
+      clutchPressed: (this.physics.controls.clutch ?? 0) >= (tx.clutchRequiredRatio ?? 0.65),
+      lastShiftBlockedReason: tx.lastShiftBlockedReason,
       engineState: eng.state,
       faultReason: eng.faultReason,
       coolantTempC: eng.coolantTempC,
@@ -193,8 +219,8 @@ export class VehicleController {
   }
 
   /**
-   * Processes InputManager commands for driving, doors/hood/tailgate, lights, horn, ignition & diff lock.
-   * Returns true if player is currently occupying/entering the vehicle (so walking input shouldn't move player).
+   * Processes InputManager commands for driving, passenger entry, doors, lights, horn, ignition & H-pattern gears.
+   * Returns true if player is currently occupying/approaching/entering the vehicle.
    */
   handleCommand(cmd) {
     if (!cmd) return false;
@@ -209,6 +235,16 @@ export class VehicleController {
       }
     }
 
+    if (cmd.passengerInteract) {
+      if (this.characterAdapter.state === 'on_foot' && this.isLocked()) {
+        this.vehicle.lighting.triggerLockBlink(1);
+        this.audioEngine?.playDoorLatch?.(false);
+        this.onBlockedEntry?.('locked');
+      } else {
+        this.characterAdapter.tryPassengerEnter();
+      }
+    }
+
     if (cmd.doorsInteract) {
       if (this.characterAdapter.state === 'on_foot' && this.isLocked()) {
         this.vehicle.lighting.triggerLockBlink(1);
@@ -219,7 +255,7 @@ export class VehicleController {
           ? this.physics.state.position
           : (this.playerController?.getFootPosition() ?? this.physics.state.position);
         if (this.characterAdapter.state === 'seated') {
-          this.interactions.toggle('frontLeft');
+          this.interactions.toggle(this.characterAdapter.seatRole === 'passenger' ? 'frontRight' : 'frontLeft');
         } else {
           this.interactions.toggleNearest(refPos, 3.2);
         }
@@ -227,22 +263,45 @@ export class VehicleController {
     }
 
     if (!this.isControllingVehicle()) {
-      // Strictly block all driving shortcuts and reset pedals when ON_FOOT / EXITING_VEHICLE
       this.physics.setControls({ active: false, throttle: 0, brake: 0, clutch: 0, steer: 0, handbrake: this.vehicle.powertrain.brakes.parkingBrake });
       this.audioEngine?.setHorn?.(false);
-      return false;
+      return this.characterAdapter.state === 'exiting';
     }
 
-    // Active driver controls strictly inside cabin
     if (cmd.changeCamera) {
       this.cycleCameraMode();
     }
-    if (cmd.shiftUp) {
-      this.shiftUp();
+
+    // Passengers may look around, change camera, open their door, and exit — no driver controls
+    if (this.characterAdapter.seatRole === 'passenger') {
+      this.physics.setControls({ active: false, throttle: 0, brake: 0, clutch: 0, steer: 0, handbrake: this.vehicle.powertrain.brakes.parkingBrake });
+      return true;
     }
-    if (cmd.shiftDown) {
-      this.shiftDown();
+
+    const fwd = cmd.moveY ?? 0;
+    const throttle = Number.isFinite(cmd.throttle) ? cmd.throttle : Math.max(0, fwd);
+    const brake = Number.isFinite(cmd.brake) ? cmd.brake : Math.max(0, -fwd);
+    const clutch = Number.isFinite(cmd.clutch) ? cmd.clutch : 0;
+    const steerIn = -(cmd.steerAxis ?? cmd.moveX ?? 0); // Un-normalized steer axis (+1 left, -1 right)
+
+    // Sync controls BEFORE shift checks so clutch & active flag reflect current frame
+    this.physics.setControls({
+      active: this.characterAdapter.state === 'seated' && this.isAuthorized() && !this.isLocked(),
+      throttle,
+      brake,
+      clutch,
+      steer: steerIn,
+      handbrake: Boolean(cmd.jump)
+    });
+
+    if (cmd.directGear) {
+      this.setGearMode(cmd.directGear, clutch);
+    } else if (cmd.shiftUp) {
+      this.shiftUp(clutch);
+    } else if (cmd.shiftDown) {
+      this.shiftDown(clutch);
     }
+
     if (cmd.toggleLights || cmd.lights) {
       this.vehicle.lighting.cycleHeadlights();
     }
@@ -268,21 +327,6 @@ export class VehicleController {
       this.vehicle.powertrain.drivetrain.toggleCenterDiffLock();
     }
     this.audioEngine?.setHorn?.(Boolean(cmd.horn));
-
-    const fwd = cmd.moveY ?? 0;
-    const throttle = Number.isFinite(cmd.throttle) ? cmd.throttle : Math.max(0, fwd);
-    const brake = Number.isFinite(cmd.brake) ? cmd.brake : Math.max(0, -fwd);
-    const clutch = Number.isFinite(cmd.clutch) ? cmd.clutch : 0;
-    const steerIn = -(cmd.moveX ?? 0); // InputManager moveX = +1 D(right), -1 A(left); SteeringSystem +1 = Left
-
-    this.physics.setControls({
-      active: this.characterAdapter.state === 'seated' && this.isAuthorized() && !this.isLocked(),
-      throttle,
-      brake,
-      clutch,
-      steer: steerIn,
-      handbrake: Boolean(cmd.jump) // Spacebar acts as handbrake inside cabin
-    });
 
     if (
       this.characterAdapter.state === 'seated' &&

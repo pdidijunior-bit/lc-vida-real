@@ -48,6 +48,7 @@ export class InventoryHUD {
     this.contextLabel = document.getElementById('hud-vehicle-context-label');
     this.btnCtxLock = document.getElementById('btn-ctx-lock');
     this.btnCtxEnter = document.getElementById('btn-ctx-enter');
+    this.btnCtxEnterPassenger = document.getElementById('btn-ctx-enter-passenger');
     this.btnCtxTrunkDoor = document.getElementById('btn-ctx-trunk-door');
     this.btnCtxTrunkOpen = document.getElementById('btn-ctx-trunk-open');
 
@@ -165,6 +166,10 @@ export class InventoryHUD {
 
     this._listen(this.btnCtxEnter, 'click', () => {
       this.input?.requestInteract?.();
+    });
+
+    this._listen(this.btnCtxEnterPassenger, 'click', () => {
+      this.input?.requestPassengerInteract?.();
     });
 
     this._listen(this.btnCtxTrunkDoor, 'click', () => {
@@ -300,7 +305,7 @@ export class InventoryHUD {
       this.render();
     }
 
-    const key = `${info.outsideVehicle}|${info.nearVehicle}|${info.nearDriverDoor}|${info.nearRearTrunk}|${info.tailgateOpen}|${info.locked}|${trunkGate.ok}`;
+    const key = `${info.outsideVehicle}|${info.nearVehicle}|${info.nearDriverDoor}|${info.nearPassengerDoor}|${info.nearRearTrunk}|${info.tailgateOpen}|${info.locked}|${trunkGate.ok}`;
     if (key !== this._lastProximityKey) {
       this._lastProximityKey = key;
       if (this.contextBar) {
@@ -318,6 +323,9 @@ export class InventoryHUD {
           }
           if (this.btnCtxEnter) {
             this.btnCtxEnter.hidden = !info.nearDriverDoor || info.locked;
+          }
+          if (this.btnCtxEnterPassenger) {
+            this.btnCtxEnterPassenger.hidden = !info.nearPassengerDoor || info.locked;
           }
           if (this.btnCtxTrunkDoor) {
             this.btnCtxTrunkDoor.hidden = !info.nearRearTrunk || info.locked;

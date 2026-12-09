@@ -446,11 +446,23 @@ export class VehicleAudioEngine {
     // Horn
     this._hornGain.gain.setTargetAtTime(this._hornActive ? 0.26 : 0, now, 0.02);
 
-    // Tire squeal / gravel noise only on genuinely high slip
+    // Tire squeal & locked-wheel scrape audio on high cornering slip or locked brake slide
     const slips = physics.state.wheelSlips;
+    const longSlips = physics.state.wheelLongSlips;
+    const angVels = physics.state.wheelAngularVel;
     const maxSlip = Math.max(slips.FL, slips.FR, slips.RL, slips.RR);
     const speed = Math.abs(physics.state.speedMps);
-    const skidAmt = speed > 3.2 && maxSlip > 0.42 ? Math.min(0.16, (maxSlip - 0.42) * 0.32) : 0;
+    const hasLockedSlide = speed > 1.2 && ['FL', 'FR', 'RL', 'RR'].some(
+      id => Math.abs(angVels[id]) < 0.08 && Math.abs(longSlips[id]) >= 0.75
+    );
+    const cornerSkidAmt = speed > 3.0 && maxSlip > 0.36 ? Math.min(0.18, (maxSlip - 0.36) * 0.34) : 0;
+    const lockedScrapeAmt = hasLockedSlide ? Math.min(0.22, 0.08 + speed * 0.012) : 0;
+    const skidAmt = Math.max(cornerSkidAmt, lockedScrapeAmt);
+    this._lastSkidGain = skidAmt;
+    this._lastLockedScrape = hasLockedSlide;
+    if (this._skidFilter) {
+      this._skidFilter.frequency.setTargetAtTime(hasLockedSlide ? 620 : 1020, now, 0.04);
+    }
     this._skidGain.gain.setTargetAtTime(skidAmt, now, 0.04);
   }
 

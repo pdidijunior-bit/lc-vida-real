@@ -68,8 +68,7 @@ export class VehiclePhysics {
     this._playerController = null;
     this._playerExclusionChecker = null;
     this._stepDt = 1 / 60;
-    this._brakingFromForward = false;
-    this._brakingFromReverse = false;
+    this._lastAccelBody = { ax: 0, az: 0 };
     this._terrainPitch = 0;
     this._terrainRoll = 0;
     this._impactCooldown = 0;
@@ -162,6 +161,21 @@ export class VehiclePhysics {
       this.state.wheelSlips[id] = 0;
       this.state.wheelLongSlips[id] = 0;
     }
+    this._lastAccelBody.ax = 0;
+    this._lastAccelBody.az = 0;
+    const steering = this.vehicle?.powertrain?.steering;
+    if (steering) {
+      steering.steerInput = 0;
+      steering.currentSteerRad = 0;
+      steering.leftWheelAngle = 0;
+      steering.rightWheelAngle = 0;
+      steering.steeringWheelAngle = 0;
+    }
+    if (this.vehicle?.root) {
+      this.vehicle.root.setPosition(pos[0], pos[1], pos[2]);
+      this.vehicle.root.setRotation(0, yaw, 0);
+      this.vehicle.syncWorldTransforms?.();
+    }
   }
 
   fixedPreStep(dt, gravity) {
@@ -190,95 +204,67 @@ export class VehiclePhysics {
     // Steering Ackermann calculation
     const steerOut = pt.steering.step(dt, this.controls.active ? this.controls.steer : 0, fwdV);
 
-    // Transmission automatic gear shift & engine RPM / torque calculation
-    const wheelAvgW = (s.wheelAngularVel.FL + s.wheelAngularVel.FR + s.wheelAngularVel.RL + s.wheelAngularVel.RR) * 0.25;
+    // Transmission & V8 engine RPM / torque calculation (RWD driven rear axle)
+    const rearWheelAvgW = (s.wheelAngularVel.RL + s.wheelAngularVel.RR) * 0.5;
     const canOperate = this.controls.active && this.authorized && !this.locked;
     const throttleIn = canOperate ? this.controls.throttle : 0;
     const brakeIn = this.controls.active ? this.controls.brake : 0;
     const clutchIn = canOperate ? (this.controls.clutch ?? 0) : 0;
 
-    // Auto-select D or R cleanly only when engine is running (never auto-start on pedals)
-    if (canOperate && pt.engine.state === 'running') {
-      if (brakeIn < 0.05) this._brakingFromForward = false;
-      if (throttleIn < 0.05) this._brakingFromReverse = false;
+    // Pure manual pedal mapping: Throttle = gas pedal (drives engaged gear, incl. R), Brake = service brakes
+    const driveThrottle = throttleIn;
+    const serviceBrake = brakeIn;
 
-      if (throttleIn > 0.05) {
-        if (pt.transmission.mode === 'R' && fwdV < -0.6) {
-          this._brakingFromReverse = true;
-        }
-        if (fwdV >= -0.45 && !this._brakingFromReverse && (pt.transmission.mode === 'P' || pt.transmission.mode === 'R')) {
-          pt.transmission.setMode('D');
-          pt.brakes.setParkingBrake(false);
-        }
-      } else if (brakeIn > 0.05) {
-        if ((pt.transmission.mode === 'D' || pt.transmission.mode === 'S' || pt.transmission.mode === 'M') && fwdV > 0.6) {
-          this._brakingFromForward = true;
-        }
-        if (fwdV <= 0.45 && !this._brakingFromForward && (pt.transmission.mode === 'D' || pt.transmission.mode === 'P')) {
-          pt.transmission.setMode('R');
-          pt.brakes.setParkingBrake(false);
-        }
-      }
-    }
+    const totalRatio = pt.transmission.getTotalRatio();
+    const clutchEngagement = Math.max(0, Math.min(1, 1 - clutchIn * 1.35));
+    const rearWheelRpm = (rearWheelAvgW * 60) / (Math.PI * 2);
+    const coupledEngineRpm = pt.transmission.slot === 'N' ? 0 : Math.abs(rearWheelRpm * totalRatio) * clutchEngagement;
 
-    let driveThrottle = throttleIn;
-    let serviceBrake = brakeIn;
-    if (pt.transmission.mode === 'R') {
-      if (brakeIn > 0.05 && fwdV <= 0.8) {
-        driveThrottle = brakeIn;
-        serviceBrake = throttleIn;
-      } else if (throttleIn > 0.05 && fwdV < -0.5) {
-        driveThrottle = 0;
-        serviceBrake = throttleIn;
-      }
-    } else if ((pt.transmission.mode === 'D' || pt.transmission.mode === 'S' || pt.transmission.mode === 'M') && brakeIn > 0.05 && fwdV > 0.3) {
-      driveThrottle = 0;
-      serviceBrake = brakeIn;
-    }
-
-    const txStep = pt.transmission.step(dt, {
-      engineRpm: pt.engine.rpm,
-      engineTorqueNm: pt.engine.currentTorqueNm,
-      throttle: driveThrottle,
-      wheelAvgAngularVel: wheelAvgW,
-      vehicleSpeedMps: Math.abs(fwdV),
-      clutchInput: clutchIn
-    });
-
-    const engineTorque = pt.engine.step(dt, driveThrottle, txStep.coupledEngineRpm, txStep.lockupRatio, fwdV, {
+    const engineTorque = pt.engine.step(dt, driveThrottle, coupledEngineRpm, pt.transmission.lockupRatio ?? 0, fwdV, {
       clutchInput: clutchIn,
-      freeRev: clutchIn > 0.55 || pt.transmission.mode === 'N' || pt.transmission.mode === 'P'
+      freeRev: clutchIn > 0.60 || pt.transmission.slot === 'N' || pt.transmission.mode === 'N' || pt.transmission.mode === 'P'
     });
+
     const txOut = pt.transmission.step(dt, {
       engineRpm: pt.engine.rpm,
       engineTorqueNm: engineTorque,
       throttle: driveThrottle,
-      wheelAvgAngularVel: wheelAvgW,
+      wheelAvgAngularVel: rearWheelAvgW,
       vehicleSpeedMps: Math.abs(fwdV),
       clutchInput: clutchIn
     });
 
-    // Distribute 4WD torque & brakes across the 4 wheels
+    // Distribute RWD torque (rear axle only) & compute brake torques across 4 wheels
     const driveTorques = pt.drivetrain.distributeTorque(txOut.outputTorqueNm, s.wheelAngularVel);
     if (this.controls.handbrake && this.controls.active) {
       pt.brakes.setParkingBrake(true);
-    } else if (this.controls.active && driveThrottle > 0.08 && pt.transmission.mode !== 'P') {
+    } else if (this.controls.active && driveThrottle > 0.08 && pt.transmission.slot !== 'N') {
       pt.brakes.setParkingBrake(false);
     }
     const brakeTorques = pt.brakes.computeBrakeTorques(dt, serviceBrake, s.wheelSlips, r);
 
-    // Park / hold stability: if parked or held still with brake & low crawl speed, clamp cleanly to zero
+    // Strict rest equilibrium: stationary wheels MUST remain at 0 angular velocity
+    const isNeutralOrClutchOpen = pt.transmission.slot === 'N' || clutchIn >= 0.65 || pt.engine.state !== 'running';
+    const noActiveDrive = isNeutralOrClutchOpen || driveThrottle < 0.02;
     const holdingStill =
-      (pt.transmission.mode === 'P' || pt.brakes.parkingBrake || (serviceBrake > 0.42 && driveThrottle < 0.02)) &&
-      driveThrottle < 0.02 &&
-      s.speedMps < 0.75;
+      s.speedMps < 0.25 &&
+      Math.abs(s.yawRate) < 0.08 &&
+      (
+        pt.brakes.parkingBrake ||
+        serviceBrake > 0.22 ||
+        (noActiveDrive && s.speedMps < 0.14)
+      ) &&
+      driveThrottle < 0.02;
 
     if (holdingStill) {
-      s.velocity[0] *= Math.max(0, 1 - 28 * dt);
-      s.velocity[2] *= Math.max(0, 1 - 28 * dt);
-      s.yawRate *= Math.max(0, 1 - 24 * dt);
+      s.velocity[0] = 0;
+      s.velocity[2] = 0;
+      s.speedMps = 0;
+      s.forwardSpeedMps = 0;
+      s.lateralSpeedMps = 0;
+      s.yawRate = 0;
       for (const id of ['FL', 'FR', 'RL', 'RR']) {
-        s.wheelAngularVel[id] *= Math.max(0, 1 - 28 * dt);
+        s.wheelAngularVel[id] = 0;
         s.wheelSlips[id] = 0;
         s.wheelLongSlips[id] = 0;
       }
@@ -356,14 +342,16 @@ export class VehiclePhysics {
     const s = this.state;
     const gMag = this._gravityMag ?? 9.81;
 
-    // 1. Suspension & Vertical Sprung Body Integration
-    const suspOut = this.suspension.step(dt, s, collisionSystem);
+    // 1. Suspension & Vertical Sprung Body Integration (with dynamic longitudinal + lateral weight transfer)
+    const suspOut = this.suspension.step(dt, s, collisionSystem, this._lastAccelBody);
 
     // Apply longitudinal & lateral tire forces to rigid-body world velocity
     const sy = Math.sin(s.yaw);
     const cy = Math.cos(s.yaw);
     const axBody = (this._pendingForceLat ?? 0) / this.mass;
     const azBody = (this._pendingForceFwd ?? 0) / this.mass;
+    this._lastAccelBody.ax = axBody;
+    this._lastAccelBody.az = azBody;
 
     const axWorld = axBody * cy + azBody * sy;
     const azWorld = -axBody * sy + azBody * cy;
@@ -378,13 +366,11 @@ export class VehiclePhysics {
     s.heaveVel *= Math.max(0, 1 - 8.5 * dt);
     s.chassisHeave = Math.max(-0.14, Math.min(0.18, s.chassisHeave + s.heaveVel * dt));
 
-    // Yaw rate integration with progressive steering-aware stability damping
+    // Pure tire-torque yaw integration (no artificial yaw damping fighting high-speed/Sport+ turns)
     const yawAcc = (this._pendingYawTorque ?? 0) / this.inertiaY;
     s.yawRate += yawAcc * dt;
-    const steeringActive = Math.abs(this.vehicle?.powertrain?.steering?.steerInput ?? 0) > 0.06;
-    const yawDamp = steeringActive ? (0.42 + s.speedMps * 0.012) : (1.5 + s.speedMps * 0.035);
-    s.yawRate *= Math.max(0, 1 - yawDamp * dt);
-    s.yawRate = Math.max(-2.1, Math.min(2.1, s.yawRate));
+    s.yawRate *= Math.max(0, 1 - 0.14 * dt);
+    s.yawRate = Math.max(-2.6, Math.min(2.6, s.yawRate));
     s.yaw += s.yawRate * dt;
 
     // Terrain-coupled + Weight-Transfer Pitch & Roll dynamics

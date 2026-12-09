@@ -83,11 +83,11 @@ export class BodyShell {
       }, 0.018, false), cladding, [0, 0, 0], [0, 0, 0], 'medium');
 
       // Front fender inner engine apron + open-bottom arched wheel-well tub
-      add(`fender_apron_${side}`, () => MeshBuilder.box(0.022, 0.28, 0.72), steel, [side * 0.68, 0.90, 1.62], [0, 0, 0], 'medium');
+      add(`fender_apron_${side}`, () => MeshBuilder.box(0.022, 0.28, 0.72), steel, [side * 0.60, 0.90, 1.62], [0, 0, 0], 'medium');
       add(`well_front_${side}`, () => MeshBuilder.wheelWellArchShell(
-        side > 0 ? 0.68 : -0.995,
-        side > 0 ? 0.995 : -0.68,
-        0.505, -6, 186, 20
+        side * 0.62,
+        side * 0.995,
+        0.516, -6, 186, 20
       ), cladding, [0, 0.452, 1.425], [0, 0, 0], 'medium');
 
       // Sculpted front wheel-arch flare (embedded -0.024m inside fender to prevent coplanar z-fighting)
@@ -112,9 +112,9 @@ export class BodyShell {
       }), paint);
 
       add(`well_rear_${side}`, () => MeshBuilder.wheelWellArchShell(
-        side > 0 ? 0.68 : -0.995,
-        side > 0 ? 0.995 : -0.68,
-        0.505, -6, 186, 20
+        side * 0.68,
+        side * 0.995,
+        0.508, -6, 186, 20
       ), cladding, [0, 0.452, -1.425], [0, 0, 0], 'medium');
       add(`arch_rear_${side}`, () => MeshBuilder.wheelArchFlare(0.506, 0.588, 0.072, -10, 190, 24, side), paint, [side * 0.992, 0.452, -1.425]);
       add(`mudflap_rear_${side}`, () => MeshBuilder.chamferedPrism(0.105, 0.11, 0.024, 0.008), cladding, [side * 0.905, 0.34, -1.945], [0.05, 0, 0], 'medium');

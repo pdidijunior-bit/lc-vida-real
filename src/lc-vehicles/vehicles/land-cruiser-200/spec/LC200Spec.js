@@ -86,23 +86,24 @@ export const LC200_SPEC = Object.freeze({
   }),
 
   transmission: Object.freeze({
-    code: 'AE80F',
-    type: '8-Speed ECT-i Automatic',
-    gears: Object.freeze([4.795, 2.811, 1.844, 1.429, 1.213, 1.000, 0.817, 0.672]),
+    code: 'H6-V8-M',
+    type: '6-Speed Manual (H-Pattern) + Reverse',
+    gears: Object.freeze([4.15, 2.48, 1.68, 1.24, 0.96, 0.68]),
     reverseRatio: 3.785,
-    finalDrive: 3.307,
+    finalDrive: 2.85,
     transferHigh: 1.000,
     transferLow: 2.618,
-    torqueConverterStallRatio: 1.95,
-    shiftDurationSec: 0.24
+    torqueConverterStallRatio: 1.0,
+    shiftDurationSec: 0.16,
+    clutchRequiredRatio: 0.65
   }),
 
   drivetrain: Object.freeze({
-    type: 'Full-Time 4WD',
-    centerDiff: 'Torsen LSD (Lockable)',
-    frontSplitNominal: 0.40,
-    rearSplitNominal: 0.60,
-    drivetrainEfficiency: 0.87
+    type: 'Rear-Wheel Drive (RWD)',
+    centerDiff: 'Rear Mechanical LSD (Lockable)',
+    frontSplitNominal: 0.0,
+    rearSplitNominal: 1.0,
+    drivetrainEfficiency: 0.89
   }),
 
   suspension: Object.freeze({

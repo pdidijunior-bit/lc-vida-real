@@ -25,7 +25,7 @@ export class VehicleInteractionSystem {
         spec,
         state: 'closed', // 'closed' | 'opening' | 'open' | 'closing' | 'blocked'
         progress: 0,     // 0 = closed, 1 = open
-        speed: id.startsWith('tailgate') || id === 'hood' ? 2.1 : 3.2,
+        speed: id.startsWith('tailgate') || id === 'hood' ? 2.1 : 4.0,
         blockedTimer: 0
       };
     }
@@ -47,6 +47,18 @@ export class VehicleInteractionSystem {
 
   getProgress(id) {
     return this.closures[id]?.progress ?? 0;
+  }
+
+  isDoorOpenEnough(id, minProgress = 0.85) {
+    const c = this.closures[id];
+    if (!c) return true;
+    return c.progress >= minProgress || c.state === 'open';
+  }
+
+  isDoorClosed(id) {
+    const c = this.closures[id];
+    if (!c) return true;
+    return c.state === 'closed' && c.progress <= 0.001;
   }
 
   _hasSwingObstacle(id) {
@@ -144,11 +156,15 @@ export class VehicleInteractionSystem {
     return id;
   }
 
-  isDriverEntryAvailable(playerFootPos, maxDist = 3.2) {
-    const stand = this.vehicle.getDriverStandWorldPosition(this._scratchPt);
-    const dx = stand[0] - playerFootPos[0];
-    const dz = stand[2] - playerFootPos[2];
+  isDriverEntryAvailable(playerFootPos, maxDist = 5.6) {
+    const center = this.vehicle.root.localToWorldPoint([0, 0, 0], this._scratchPt);
+    const dx = center[0] - playerFootPos[0];
+    const dz = center[2] - playerFootPos[2];
     return dx * dx + dz * dz <= maxDist * maxDist;
+  }
+
+  isPassengerEntryAvailable(playerFootPos, maxDist = 5.6) {
+    return this.isDriverEntryAvailable(playerFootPos, maxDist);
   }
 
   closeAll() {

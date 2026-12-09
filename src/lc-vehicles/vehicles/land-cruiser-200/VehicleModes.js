@@ -10,20 +10,20 @@ export const VEHICLE_DRIVE_MODES = Object.freeze({
     label: 'Sport-',
     shortLabel: 'SP-',
     topSpeedCapKmh: 240,
-    powerMultiplier: 1.42,
-    accelMultiplier: 1.15,
+    powerMultiplier: 1.38,
+    accelMultiplier: 1.12,
     aeroDragScale: 0.42,
     shiftBiasRpm: -250,
     rideHeightOffsetM: 0.0,
     suspensionStiffnessScale: 1.05,
     brakeForceScale: 1.02,
-    steeringSensitivityScale: 0.94,
+    steeringSensitivityScale: 0.96,
     fuelBurnScale: 0.85
   }),
   Comfort: Object.freeze({
     id: 'Comfort',
-    label: 'Comfort',
-    shortLabel: 'CMF',
+    label: 'Normal',
+    shortLabel: 'NRM',
     topSpeedCapKmh: 280,
     powerMultiplier: 1.72,
     accelMultiplier: 1.38,
@@ -32,22 +32,22 @@ export const VEHICLE_DRIVE_MODES = Object.freeze({
     rideHeightOffsetM: 0.0,
     suspensionStiffnessScale: 1.0,
     brakeForceScale: 1.0,
-    steeringSensitivityScale: 1.0,
+    steeringSensitivityScale: 1.05,
     fuelBurnScale: 1.0
   }),
   'Sport+': Object.freeze({
     id: 'Sport+',
-    label: 'Sport+',
-    shortLabel: 'SP+',
+    label: 'Sport',
+    shortLabel: 'SPT',
     topSpeedCapKmh: 500,
-    powerMultiplier: 3.65,
-    accelMultiplier: 2.35,
+    powerMultiplier: 3.45,
+    accelMultiplier: 2.25,
     aeroDragScale: 0.20,
     shiftBiasRpm: 520,
     rideHeightOffsetM: -0.025,
-    suspensionStiffnessScale: 1.32,
+    suspensionStiffnessScale: 1.35,
     brakeForceScale: 1.48,
-    steeringSensitivityScale: 1.12,
+    steeringSensitivityScale: 1.18,
     fuelBurnScale: 1.45
   }),
   SUV: Object.freeze({
@@ -62,7 +62,7 @@ export const VEHICLE_DRIVE_MODES = Object.freeze({
     rideHeightOffsetM: 0.085,
     suspensionStiffnessScale: 0.90,
     brakeForceScale: 1.12,
-    steeringSensitivityScale: 1.06,
+    steeringSensitivityScale: 1.08,
     fuelBurnScale: 1.15
   })
 });
@@ -70,5 +70,7 @@ export const VEHICLE_DRIVE_MODES = Object.freeze({
 export const VEHICLE_DRIVE_MODE_ORDER = Object.freeze(['Sport-', 'Comfort', 'Sport+', 'SUV']);
 
 export function getVehicleDriveMode(modeId) {
+  if (modeId === 'Normal') return VEHICLE_DRIVE_MODES.Comfort;
+  if (modeId === 'Sport') return VEHICLE_DRIVE_MODES['Sport+'];
   return VEHICLE_DRIVE_MODES[modeId] ?? VEHICLE_DRIVE_MODES.Comfort;
 }

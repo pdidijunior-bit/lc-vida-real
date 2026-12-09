@@ -106,10 +106,14 @@ test('HUD markup keeps clean top bar, 5 SVG rings, settings drawer, and map moda
   assert.doesNotMatch(topBarMatch[0], /id="btn-help"/);
   assert.doesNotMatch(topBarMatch[0], /id="btn-inventory"/);
 
-  // Contextual Driving HUD, Quick Pockets, and Physical Trunk Cargo Panel markup
+  // Contextual Driving HUD, Physical H-Pattern Shifter, Passenger Entry, Quick Pockets & Trunk Cargo markup
   assert.match(html, /id="vehicle-hud"/);
   assert.match(html, /id="veh-speed-value"/);
   assert.match(html, /id="veh-rpm-value"/);
+  assert.match(html, /id="veh-hgate-knob"/);
+  assert.match(html, /data-gear-mode="R"/);
+  assert.match(html, /data-gear-mode="6"/);
+  assert.match(html, /id="btn-ctx-enter-passenger"/);
   assert.match(html, /id="hud-quick-pockets"/);
   assert.match(html, /id="btn-inventory"/);
   assert.match(html, /id="inventory-modal"/);

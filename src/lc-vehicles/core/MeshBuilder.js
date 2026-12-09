@@ -330,16 +330,16 @@ export const MeshBuilder = {
       const p10 = [xLo, s1 * archR, c1 * archR];
       // Normal pointing inward toward wheel center
       const nm = [0, -Math.sin((t0 + t1) * 0.5), -Math.cos((t0 + t1) * 0.5)];
-      this.pushQuad(out, p00, p01, p11, p10, [0, 0], [1, 0], [1, 1], [0, 1], nm, nm, nm, nm);
+      this.pushQuad(out, p00, p10, p11, p01, [0, 0], [0, 1], [1, 1], [1, 0], nm, nm, nm, nm);
 
       // Inner bulkhead wall backing wheelhouse towards engine/cargo
       const wallX = innerX;
       const ctr = [wallX, 0, 0];
       const nw = [wallX < outerX ? 1 : -1, 0, 0];
       if (wallX < outerX) {
-        this.pushTri(out, ctr, [wallX, s0 * archR, c0 * archR], [wallX, s1 * archR, c1 * archR], [0.5, 0.5], [1, 0], [0, 1], nw, nw, nw);
-      } else {
         this.pushTri(out, ctr, [wallX, s1 * archR, c1 * archR], [wallX, s0 * archR, c0 * archR], [0.5, 0.5], [0, 1], [1, 0], nw, nw, nw);
+      } else {
+        this.pushTri(out, ctr, [wallX, s0 * archR, c0 * archR], [wallX, s1 * archR, c1 * archR], [0.5, 0.5], [1, 0], [0, 1], nw, nw, nw);
       }
     }
     return new Float32Array(out);

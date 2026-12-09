@@ -251,14 +251,17 @@ export class Engine3URFE {
 
     const flareBoost = (this._startupFlareTimer / 1.10) * 520;
     const targetFreeRpm = this.idleRpm + flareBoost + effThrottle * (this.redlineRpm - this.idleRpm);
-    const stallSlip = (1 - lockupRatio) * (420 + effThrottle * 1450);
+    const clutchSlip = Math.max(0, 1 - lockupRatio);
     const effDrivetrainRpm = clutchFreeRev ? 0 : drivetrainRpm;
-    const coupledRpm = Math.max(this.idleRpm + flareBoost, effDrivetrainRpm + stallSlip * effThrottle);
-    const desiredRpm = effDrivetrainRpm > this.idleRpm * 0.8
-      ? coupledRpm + (targetFreeRpm - coupledRpm) * (1 - lockupRatio) * 0.35
-      : targetFreeRpm;
+    const launchSlipOffset = clutchSlip * (280 + effThrottle * 1150) + lockupRatio * effThrottle * 320;
+    const coupledRpm = Math.max(this.idleRpm + flareBoost, effDrivetrainRpm + launchSlipOffset);
+    const desiredRpm = !clutchFreeRev && effDrivetrainRpm > this.idleRpm * 0.65
+      ? coupledRpm + (targetFreeRpm - coupledRpm) * clutchSlip * 0.45
+      : !clutchFreeRev && lockupRatio > 0.5 && effThrottle > 0.02
+        ? Math.max(this.idleRpm + effThrottle * 1450, effDrivetrainRpm + effThrottle * 480)
+        : targetFreeRpm;
 
-    const rpmRate = desiredRpm > this.rpm ? (2050 + effThrottle * 2700) : 1350;
+    const rpmRate = desiredRpm > this.rpm ? (2200 + effThrottle * 2900) : (1250 + lockupRatio * 900);
     const diff = desiredRpm - this.rpm;
     const stepRpm = Math.sign(diff) * Math.min(Math.abs(diff), rpmRate * dt);
     this.rpm = Math.max(this.idleRpm * 0.85, Math.min(this.cutoffRpm + 100, this.rpm + stepRpm));

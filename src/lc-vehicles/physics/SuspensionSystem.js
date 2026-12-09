@@ -73,7 +73,7 @@ export class SuspensionSystem {
    * Evaluates 4-corner ground heights (with tire-edge lookahead probes for curbs & speed bumps),
    * suspension compression, anti-roll bars & tire normal loads.
    */
-  step(dt, state, collisionSystem) {
+  step(dt, state, collisionSystem, accelBody = null) {
     const sy = Math.sin(state.yaw);
     const cy = Math.cos(state.yaw);
     const px = state.position[0];
@@ -87,6 +87,10 @@ export class SuspensionSystem {
     // Direction for leading-edge tire bump probe (+0.34m ahead when moving forward, -0.34m in reverse)
     const fwdSign = (state.forwardSpeedMps ?? 0) >= -0.25 ? 1 : -1;
     const probeDist = 0.34 * fwdSign;
+
+    // Safe sprung-pitch & roll contributions clamped to suspension droop headroom so tires retain ground contact on road
+    const safePitch = Math.max(-0.045, Math.min(0.045, state.pitch * 0.65));
+    const safeRoll = Math.max(-0.055, Math.min(0.055, state.roll * 0.72));
 
     // 1. Sample ground elevation & spring compression at each wheel footprint
     for (const id of ['FL', 'FR', 'RL', 'RR']) {
@@ -117,9 +121,9 @@ export class SuspensionSystem {
       this.contactWorldPoints[id][1] = gHeight + 0.015;
       this.contactWorldPoints[id][2] = wz;
 
-      // Wheel hub vertical height above local ground contact including pitch & roll kinematics
-      const pitchDrop = -m.z * Math.sin(state.pitch);
-      const rollDrop = m.x * Math.sin(state.roll);
+      // Wheel hub vertical height above local ground contact including bounded pitch & roll kinematics
+      const pitchDrop = -m.z * Math.sin(safePitch);
+      const rollDrop = m.x * Math.sin(safeRoll);
       const wheelHubBodyY = avgBaseY + pitchDrop + rollDrop;
       const clearance = wheelHubBodyY - gHeight;
 
@@ -133,31 +137,50 @@ export class SuspensionSystem {
       // Visual knuckle offset relative to rest ground plane (+ moves wheel up into wheel arch)
       this.wheelTravels[id] = (clampedComp - this.restCompression) - this.rideHeightOffset;
 
-      if (rawComp <= 0) {
+      if (rawComp <= -0.025) {
         totalVerticalForces[id] = 0;
       } else {
+        const effComp = Math.max(0.012, clampedComp);
         const k = m.isFront ? this.frontK : this.rearK;
         const damp = compVel >= 0
           ? (m.isFront ? this.frontBumpDamp : this.rearBumpDamp)
           : (m.isFront ? this.frontRebDamp : this.rearRebDamp);
-        // Progressive bump stop near full compression
         const bumpStop = clampedComp > this.maxTravel * 0.85
           ? (clampedComp - this.maxTravel * 0.85) * 140000
           : 0;
-        totalVerticalForces[id] = Math.max(0, k * clampedComp + damp * compVel + bumpStop);
+        totalVerticalForces[id] = Math.max(0, k * effComp + damp * compVel + bumpStop);
       }
     }
 
-    // 2. Anti-Roll Bar load coupling across Front & Rear axles
+    // 2. Real dynamic weight transfer from longitudinal (+Z accel) and lateral (+X left accel) forces
+    const mass = (this.spec.massAndInertia?.curbMassKg ?? 2640) + (this.spec.massAndInertia?.driverMassKg ?? 75);
+    const cgH = this.spec.massAndInertia?.centerOfMassLocal?.[1] ?? 0.78;
+    const wb = this.spec.dimensions.wheelbase || 2.85;
+    const track = this.spec.dimensions.frontTrack || 1.65;
+    const az = accelBody?.az ?? 0;
+    const ax = accelBody?.ax ?? 0;
+
+    // Squat transfers load to rear wheels on forward acceleration; braking transfers load to front
+    const longTransferPerWheel = Math.max(-3600, Math.min(3600, ((mass * az * cgH) / wb) * 0.5));
+    // Leftward accel (+ax) shifts load onto right wheels (-X); rightward (-ax) shifts load onto left (+X)
+    const latTransferFront = Math.max(-3400, Math.min(3400, ((mass * ax * cgH) / track) * 0.55));
+    const latTransferRear = Math.max(-3200, Math.min(3200, ((mass * ax * cgH) / track) * 0.45));
+
+    if (totalVerticalForces.FL > 0) totalVerticalForces.FL = Math.max(1400, totalVerticalForces.FL - longTransferPerWheel - latTransferFront);
+    if (totalVerticalForces.FR > 0) totalVerticalForces.FR = Math.max(1400, totalVerticalForces.FR - longTransferPerWheel + latTransferFront);
+    if (totalVerticalForces.RL > 0) totalVerticalForces.RL = Math.max(1400, totalVerticalForces.RL + longTransferPerWheel - latTransferRear);
+    if (totalVerticalForces.RR > 0) totalVerticalForces.RR = Math.max(1400, totalVerticalForces.RR + longTransferPerWheel + latTransferRear);
+
+    // 3. Anti-Roll Bar load coupling across Front & Rear axles
     const fDiff = this.compressions.FL - this.compressions.FR;
     const fArbF = fDiff * this.frontArb * this.stiffnessScale;
-    if (totalVerticalForces.FL > 0) totalVerticalForces.FL = Math.max(0, totalVerticalForces.FL + fArbF);
-    if (totalVerticalForces.FR > 0) totalVerticalForces.FR = Math.max(0, totalVerticalForces.FR - fArbF);
+    if (totalVerticalForces.FL > 0) totalVerticalForces.FL = Math.max(900, totalVerticalForces.FL + fArbF);
+    if (totalVerticalForces.FR > 0) totalVerticalForces.FR = Math.max(900, totalVerticalForces.FR - fArbF);
 
     const rDiff = this.compressions.RL - this.compressions.RR;
     const rArbF = rDiff * this.rearArb * this.stiffnessScale;
-    if (totalVerticalForces.RL > 0) totalVerticalForces.RL = Math.max(0, totalVerticalForces.RL + rArbF);
-    if (totalVerticalForces.RR > 0) totalVerticalForces.RR = Math.max(0, totalVerticalForces.RR - rArbF);
+    if (totalVerticalForces.RL > 0) totalVerticalForces.RL = Math.max(900, totalVerticalForces.RL + rArbF);
+    if (totalVerticalForces.RR > 0) totalVerticalForces.RR = Math.max(900, totalVerticalForces.RR - rArbF);
 
     for (const id of ['FL', 'FR', 'RL', 'RR']) {
       this.loadsN[id] = totalVerticalForces[id];
@@ -171,8 +194,8 @@ export class SuspensionSystem {
       const f = this.loadsN[id];
       const m = this.mountPoints[id];
       netVertForce += f;
-      pitchMoment -= f * m.z * 0.28; // positive pitch = nose dive
-      rollMoment += f * m.x * 0.35;  // positive roll = left side lowers
+      pitchMoment -= f * m.z * 0.28;
+      rollMoment += f * m.x * 0.35;
     }
 
     const frontAvgY = (this.groundHeights.FL + this.groundHeights.FR) * 0.5;

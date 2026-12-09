@@ -13,6 +13,18 @@ const ENGINE_LABELS = Object.freeze({
   fault: 'AVARIA'
 });
 
+// Pixel positions matching index.html .veh-hgate-board slots (156 x 64)
+const HGATE_KNOB_POS = Object.freeze({
+  R: { left: 7, top: 2 },
+  '1': { left: 45, top: 2 },
+  '3': { left: 85, top: 2 },
+  '5': { left: 123, top: 2 },
+  N: { left: 65, top: 21 },
+  '2': { left: 45, top: 40 },
+  '4': { left: 85, top: 40 },
+  '6': { left: 123, top: 40 }
+});
+
 export class VehicleHUD {
   constructor(inputManager, options = {}) {
     this.input = inputManager;
@@ -23,6 +35,12 @@ export class VehicleHUD {
     this.walkingJoystick = document.getElementById('hud-joystick');
     this.walkingActions = document.querySelector('.hud-actions');
     this.onFootDock = document.getElementById('hud-onfoot-dock');
+
+    this.modeDock = document.getElementById('veh-mode-dock');
+    this.steerDeck = document.getElementById('veh-steer-deck');
+    this.centerConsoleHud = document.getElementById('veh-center-console-hud');
+    this.pedalsDeck = document.getElementById('veh-pedals-deck');
+    this.seatRoleBadge = document.getElementById('veh-seat-role-badge');
 
     this.speedEl = document.getElementById('veh-speed-value');
     this.speedNeedle = document.getElementById('veh-speed-needle');
@@ -56,6 +74,8 @@ export class VehicleHUD {
     this.btnShiftUp = document.getElementById('btn-veh-shift-up');
     this.btnShiftDown = document.getElementById('btn-veh-shift-down');
 
+    this.hgateKnob = document.getElementById('veh-hgate-knob');
+    this.clutchHintEl = document.getElementById('veh-clutch-hint');
     this.gearButtons = Array.from(document.querySelectorAll('[data-gear-mode]'));
     this.modeButtons = Array.from(document.querySelectorAll('[data-drive-mode]'));
 
@@ -70,6 +90,7 @@ export class VehicleHUD {
     this._cleanups = [];
     this._touchSteer = 0;
     this._lastInVehicle = null;
+    this._lastSeatRole = '';
     this._lastSpeed = -1;
     this._lastRpm = -1;
     this._lastGear = '';
@@ -77,6 +98,7 @@ export class VehicleHUD {
     this._lastLightMode = '';
     this._lastFuel = -1;
     this._lastHealth = -1;
+    this._shiftWarnTimer = 0;
 
     this._bindControls();
   }
@@ -118,6 +140,23 @@ export class VehicleHUD {
     this._listen(btn, 'pointerleave', release);
   }
 
+  _triggerShiftFeedback(ok, vc) {
+    if (ok) return;
+    const reason = vc?.vehicle?.powertrain?.transmission?.lastShiftBlockedReason;
+    if (reason === 'clutch_required') {
+      this._shiftWarnTimer = 1.6;
+      this.onToast?.('Pressione a embraiagem [C] ou pedal EMB. para engrenar a mudança.', 'warn');
+    } else if (reason === 'shift_blocked_speed_reverse') {
+      this.onToast?.('Trave antes de engrenar Marcha-atrás (R).', 'warn');
+    } else if (reason === 'shift_blocked_speed_forward') {
+      this.onToast?.('Imobilize o SUV antes de engrenar marcha à frente.', 'warn');
+    } else if (reason === 'downshift_overrev') {
+      this.onToast?.('Rotação demasiado alta para reduzir esta mudança.', 'warn');
+    } else {
+      this.onToast?.('Mudança bloqueada por segurança ou veículo trancado.', 'warn');
+    }
+  }
+
   _bindControls() {
     this._isolate(this.root);
 
@@ -140,7 +179,7 @@ export class VehicleHUD {
         const mode = btn.getAttribute('data-drive-mode');
         const profile = this._vehicleController?.setDrivingMode?.(mode);
         if (profile) {
-          this.onToast?.(`Modo ${profile.label} ativado (máx. ${profile.topSpeedCapKmh} km/h).`, 'ok');
+          this.onToast?.(`Perfil ${profile.label} ativado (máx. ${profile.topSpeedCapKmh} km/h).`, 'ok');
         }
       });
     }
@@ -192,13 +231,15 @@ export class VehicleHUD {
     });
 
     this._listen(this.btnShiftUp, 'click', () => {
-      if (!this._isVisibleAndSeated()) return;
-      this._vehicleController?.shiftUp?.();
+      if (!this._isVisibleAndSeated() || !this._vehicleController) return;
+      const ok = this._vehicleController.shiftUp();
+      this._triggerShiftFeedback(ok, this._vehicleController);
     });
 
     this._listen(this.btnShiftDown, 'click', () => {
-      if (!this._isVisibleAndSeated()) return;
-      this._vehicleController?.shiftDown?.();
+      if (!this._isVisibleAndSeated() || !this._vehicleController) return;
+      const ok = this._vehicleController.shiftDown();
+      this._triggerShiftFeedback(ok, this._vehicleController);
     });
 
     for (const btn of this.gearButtons) {
@@ -207,9 +248,7 @@ export class VehicleHUD {
         const mode = btn.getAttribute('data-gear-mode');
         if (!mode || !this._vehicleController) return;
         const ok = this._vehicleController.setGearMode(mode);
-        if (!ok) {
-          this.onToast?.('Mudança bloqueada por segurança ou veículo trancado.', 'warn');
-        }
+        this._triggerShiftFeedback(ok, this._vehicleController);
       });
     }
 
@@ -262,10 +301,14 @@ export class VehicleHUD {
     );
   }
 
-  update(vehicleController) {
+  update(vehicleController, dt = 0.016) {
     this._vehicleController = vehicleController ?? null;
     const adapterState = vehicleController?.characterAdapter?.state ?? 'on_foot';
-    const inVehicle = adapterState !== 'on_foot';
+    const inVehicle = adapterState === 'entering' || adapterState === 'seated' || adapterState === 'exiting';
+
+    if (this._shiftWarnTimer > 0) {
+      this._shiftWarnTimer = Math.max(0, this._shiftWarnTimer - dt);
+    }
 
     if (this._lastInVehicle !== inVehicle) {
       this._lastInVehicle = inVehicle;
@@ -288,6 +331,18 @@ export class VehicleHUD {
     if (!inVehicle || !vehicleController) return;
 
     const tel = vehicleController.getTelemetry();
+    const isPassenger = tel.seatRole === 'passenger';
+
+    if (this._lastSeatRole !== tel.seatRole) {
+      this._lastSeatRole = tel.seatRole;
+      if (this.modeDock) this.modeDock.hidden = isPassenger;
+      if (this.steerDeck) this.steerDeck.hidden = isPassenger;
+      if (this.centerConsoleHud) this.centerConsoleHud.hidden = isPassenger;
+      if (this.pedalsDeck) this.pedalsDeck.hidden = isPassenger;
+      if (this.seatRoleBadge) {
+        this.seatRoleBadge.textContent = isPassenger ? 'PASSAGEIRO · CABINE' : `CONDUTOR · V8 ${tel.driveLayout}`;
+      }
+    }
 
     // Real Speedometer scaled 0..500 km/h from Newtonian speedMps * 3.6
     const realSpeedKmh = Math.round(tel.speedKmh);
@@ -328,12 +383,31 @@ export class VehicleHUD {
       this._lastGear = tel.gearLabel;
       if (this.gearEl) this.gearEl.textContent = tel.gearLabel;
       for (const btn of this.gearButtons) {
-        btn.classList.toggle('active', btn.getAttribute('data-gear-mode') === tel.gearMode);
+        btn.classList.toggle('active', btn.getAttribute('data-gear-mode') === tel.gearSlot);
       }
-      const isManual = tel.gearMode === 'M';
-      if (this.btnShiftUp) this.btnShiftUp.hidden = !isManual;
-      if (this.btnShiftDown) this.btnShiftDown.hidden = !isManual;
+      if (this.hgateKnob) {
+        const kPos = HGATE_KNOB_POS[tel.gearSlot] ?? HGATE_KNOB_POS.N;
+        this.hgateKnob.style.left = `${kPos.left}px`;
+        this.hgateKnob.style.top = `${kPos.top}px`;
+        const span = this.hgateKnob.firstElementChild;
+        if (span) span.textContent = tel.gearLabel;
+      }
     }
+
+    if (this.clutchHintEl) {
+      this.clutchHintEl.classList.toggle('ready', Boolean(tel.clutchPressed));
+      this.clutchHintEl.classList.toggle('warn', this._shiftWarnTimer > 0 && !tel.clutchPressed);
+      this.clutchHintEl.textContent = tel.clutchPressed
+        ? 'EMB. ATIVA'
+        : this._shiftWarnTimer > 0
+          ? 'SEGURE [C]!'
+          : 'EMB. [C]';
+    }
+
+    // Visual pedal press mirror for both touch & keyboard inputs
+    this.btnClutch?.classList.toggle('pressed', tel.clutch > 0.15);
+    this.btnBrake?.classList.toggle('pressed', tel.brake > 0.15);
+    this.btnThrottle?.classList.toggle('pressed', tel.throttle > 0.15);
 
     if (tel.drivingMode !== this._lastDriveMode) {
       this._lastDriveMode = tel.drivingMode;
@@ -351,7 +425,7 @@ export class VehicleHUD {
     }
 
     if (this.drivetrainBadge) {
-      const lockText = tel.centerDiffLocked ? '4H LOCK' : '4H FULL';
+      const lockText = tel.centerDiffLocked ? `${tel.driveLayout} LOCK` : tel.driveLayout;
       if (this.drivetrainBadge.textContent !== lockText) this.drivetrainBadge.textContent = lockText;
       this.btnDiffLock?.classList.toggle('active', tel.centerDiffLocked);
     }

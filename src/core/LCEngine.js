@@ -15,6 +15,19 @@ export class LCEngine {
     });
     if (!this.gl) throw new Error('WebGL não está disponível neste navegador.');
 
+    this._isSoftwareRenderer = false;
+    try {
+      const dbg = this.gl.getExtension('WEBGL_debug_renderer_info');
+      const rStr = String(
+        (dbg ? this.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : this.gl.getParameter(this.gl.RENDERER)) || ''
+      ).toLowerCase();
+      if (rStr.includes('swiftshader') || rStr.includes('llvmpipe') || rStr.includes('software') || rStr.includes('basic render')) {
+        this._isSoftwareRenderer = true;
+      }
+    } catch {
+      // Ignore extension errors in restricted WebGL contexts
+    }
+
     this.renderer = new Renderer(this.gl);
     this.geometry = new Geometry();
     this.materials = new MaterialLibrary();
@@ -134,7 +147,8 @@ export class LCEngine {
   }
 
   resize() {
-    const ratio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
+    const cap = this._isSoftwareRenderer ? Math.min(1, this.maxPixelRatio) : this.maxPixelRatio;
+    const ratio = Math.min(window.devicePixelRatio || 1, cap);
     const w = Math.max(1, Math.floor(this.canvas.clientWidth * ratio));
     const h = Math.max(1, Math.floor(this.canvas.clientHeight * ratio));
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -196,7 +210,7 @@ export class LCEngine {
         cleanup();
         try {
           this.render(0);
-          this.gl.finish();
+          this.gl.flush?.();
           resolve();
         } catch (error) {
           reject(error);
@@ -204,7 +218,7 @@ export class LCEngine {
       };
       rafId = requestAnimationFrame(attemptRender);
       // Fallback if rAF is throttled in a background iframe/tab
-      fallbackTimer = setTimeout(attemptRender, 250);
+      fallbackTimer = setTimeout(attemptRender, 48);
       timeoutTimer = setTimeout(() => {
         if (settled) return;
         settled = true;

@@ -29,15 +29,17 @@ export class SteeringSystem {
     const clamped = Math.max(-1, Math.min(1, targetSteerDir));
     const speedAbs = Math.abs(vehicleSpeedMps);
 
-    // Responsive hydraulic steering turn-in + smooth return-to-center
-    const rate = (Math.abs(clamped) > 0.05 ? 3.8 : (4.4 + Math.min(3.8, speedAbs * 0.16))) * this.modeSensitivityScale;
+    // Snappy, speed-aware steering rate + smooth return-to-center
+    const activeTurn = Math.abs(clamped) > 0.04;
+    const rate = (activeTurn ? 6.8 : (6.2 + Math.min(5.2, speedAbs * 0.18))) * this.modeSensitivityScale;
     const diff = clamped - this.steerInput;
     const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
     this.steerInput += step;
 
-    // Progressive speed-sensitive max lock angle (never locks out under hard acceleration)
-    const speedReduction = 1 / (1 + speedAbs * 0.026 + speedAbs * speedAbs * 0.00022);
-    const effectiveMaxAngle = Math.max(0.15, this.maxInnerSteer * speedReduction * Math.min(1.15, this.modeSensitivityScale));
+    // Progressive speed-sensitive max lock angle (maintains confident cornering at 60 km/h and stability at >150 km/h)
+    const speedReduction = 1 / (1 + speedAbs * 0.022 + speedAbs * speedAbs * 0.00055);
+    const modeLimitScale = Math.max(0.85, Math.min(1.18, this.modeSensitivityScale));
+    const effectiveMaxAngle = Math.max(0.16, this.maxInnerSteer * speedReduction * modeLimitScale);
     this.currentSteerRad = this.steerInput * effectiveMaxAngle;
 
     // Ackermann geometry (track = 1.650m, wheelbase = 2.850m)

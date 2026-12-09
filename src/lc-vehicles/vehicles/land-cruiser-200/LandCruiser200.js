@@ -173,7 +173,7 @@ export class LandCruiser200 extends VehicleBase {
       eng.state,
       dt
     );
-    this.centerConsole.update(tx.mode, dt);
+    this.centerConsole.update(tx.getGateCoords(), dt);
 
     // Animated cooling fan, pulleys & V8 engine vibration
     this.engineVisual.update(dt, eng.rpm, eng.state === 'running', eng.state === 'cranking');
@@ -181,8 +181,8 @@ export class LandCruiser200 extends VehicleBase {
     // Dynamic lights
     this.lighting.update(dt, {
       engineRunning: eng.state === 'running' || eng.state === 'cranking',
-      braking: this.powertrain.brakes.serviceBrake > 0.05 || (tx.mode === 'P' && eng.state === 'running'),
-      reversing: tx.mode === 'R' && eng.state === 'running'
+      braking: this.powertrain.brakes.serviceBrake > 0.05 || (this.powertrain.brakes.parkingBrake && eng.state === 'running'),
+      reversing: tx.slot === 'R' && eng.state === 'running'
     });
 
     this.syncWorldTransforms();
@@ -197,8 +197,17 @@ export class LandCruiser200 extends VehicleBase {
     return this.bodyNode.localToWorldPoint(this.spec.interiorAndSeats.driverEyeLocal, out);
   }
 
+  getPassengerEyeWorldPosition(out = [0, 0, 0]) {
+    const dEye = this.spec.interiorAndSeats.driverEyeLocal;
+    return this.bodyNode.localToWorldPoint([-dEye[0], dEye[1], dEye[2]], out);
+  }
+
   getDriverStandWorldPosition(out = [0, 0, 0]) {
     return this.root.localToWorldPoint(this.spec.interiorAndSeats.entryStandOffsetLeft, out);
+  }
+
+  getPassengerStandWorldPosition(out = [0, 0, 0]) {
+    return this.root.localToWorldPoint(this.spec.interiorAndSeats.entryStandOffsetRight, out);
   }
 
   getHeadlightBeamParams(out = null) {

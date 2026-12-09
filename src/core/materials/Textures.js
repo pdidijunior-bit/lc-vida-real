@@ -4,6 +4,8 @@ export class Textures {
   constructor(gl) {
     this.gl = gl;
     this.cache = new Map();
+    this._scratchCanvas = null;
+    this._scratchCtx = null;
     this._anisoExt = gl.getExtension?.('EXT_texture_filter_anisotropic')
       || gl.getExtension?.('MOZ_EXT_texture_filter_anisotropic')
       || gl.getExtension?.('WEBKIT_EXT_texture_filter_anisotropic')
@@ -14,13 +16,9 @@ export class Textures {
   }
 
   getResolution(name) {
-    const highRes = new Set([
-      'plaster', 'concrete', 'stone', 'marble', 'porcelain', 'ceramic',
-      'brick', 'asphalt', 'sidewalk', 'paving', 'grass', 'soil'
-    ]);
     if (name === 'graffiti') return { w: 256, h: 128 };
     if (name === 'signageAtlas') return { w: 1024, h: 512 };
-    return highRes.has(name) ? { w: 512, h: 512 } : { w: 256, h: 256 };
+    return { w: 256, h: 256 };
   }
 
   _hexToRgb(hex) {
@@ -78,11 +76,16 @@ export class Textures {
     if (this.cache.has(name)) return this.cache.get(name);
     const gl = this.gl;
     const { w, h } = this.getResolution(name);
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error(`Não foi possível gerar a textura ${name}.`);
+    if (!this._scratchCanvas) {
+      this._scratchCanvas = document.createElement('canvas');
+      this._scratchCtx = this._scratchCanvas.getContext('2d');
+      if (!this._scratchCtx) throw new Error(`Não foi possível gerar a textura ${name}.`);
+    }
+    const canvas = this._scratchCanvas;
+    const ctx = this._scratchCtx;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx.globalAlpha = 1;
 
     const palettes = {
       plaster: ['#ede8de', '#e2dbce', '#f5f2eb', '#dad2c4'],
@@ -236,10 +239,10 @@ export class Textures {
         ctx.stroke();
       }
     } else if (name === 'sidewalk') {
-      this._fillNoiseImageData(ctx, w, h, colors, 1800, 1, 4, 1, 4, 0.14, 0.14, rand);
+      this._fillNoiseImageData(ctx, w, h, colors, 950, 1, 3, 1, 3, 0.14, 0.14, rand);
       ctx.globalAlpha = 0.24;
       ctx.strokeStyle = '#7c7870';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5;
       const step = w / 4;
       ctx.beginPath();
       for (let g = 0; g <= w; g += step) {
@@ -271,14 +274,14 @@ export class Textures {
         const offset = (row % 2) * (sw * 0.5);
         for (let col = -1; col <= cols; col++) {
           ctx.fillStyle = colors[(row + col + 8) % colors.length];
-          ctx.fillRect(col * sw + offset + 2, y + 2, sw - 4, sh - 4);
+          ctx.fillRect(col * sw + offset + 1.5, y + 1.5, sw - 3, sh - 3);
         }
       }
     } else if (name === 'concrete' || name === 'polishedConcrete') {
-      this._fillNoiseImageData(ctx, w, h, colors, 2000, 1, 5, 1, 4, 0.02, 0.16, rand);
+      this._fillNoiseImageData(ctx, w, h, colors, 950, 1, 4, 1, 3, 0.02, 0.16, rand);
       ctx.globalAlpha = name === 'polishedConcrete' ? 0.14 : 0.22;
       ctx.strokeStyle = '#8b8880';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.25;
       const panel = w / 4;
       ctx.beginPath();
       for (let g = 0; g <= w; g += panel) {
@@ -287,7 +290,7 @@ export class Textures {
       }
       ctx.stroke();
     } else if (name === 'asphalt') {
-      this._fillNoiseImageData(ctx, w, h, colors, 3400, 1, 3, 1, 3, 0.12, 0.30, rand);
+      this._fillNoiseImageData(ctx, w, h, colors, 1400, 1, 2.5, 1, 2.5, 0.12, 0.30, rand);
     } else if (name === 'graffiti') {
       ctx.fillStyle = colors[0];
       ctx.fillRect(0, 0, w, h);

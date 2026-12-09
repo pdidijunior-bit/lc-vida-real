@@ -308,7 +308,8 @@ export class ClientGameSession {
 
     const distCenter = Math.hypot(foot[0] - center[0], foot[2] - center[2]);
     const distTrunk = Math.hypot(foot[0] - trunkPt[0], foot[2] - trunkPt[2]);
-    const nearDriver = vehicleController.interactions?.isDriverEntryAvailable?.(foot, 3.4) ?? false;
+    const nearDriver = vehicleController.interactions?.isDriverEntryAvailable?.(foot, 5.6) ?? false;
+    const nearPassenger = vehicleController.interactions?.isPassengerEntryAvailable?.(foot, 5.6) ?? false;
 
     const closures = vehicleController.interactions?.closures;
     const upper = closures?.tailgateUpper;
@@ -326,6 +327,7 @@ export class ClientGameSession {
       trunkDistanceM: Number(distTrunk.toFixed(2)),
       nearVehicle: distCenter <= 6.5,
       nearDriverDoor: nearDriver,
+      nearPassengerDoor: nearPassenger,
       nearRearTrunk: distTrunk <= 3.6,
       tailgateOpen,
       outsideVehicle,

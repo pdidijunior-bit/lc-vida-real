@@ -152,12 +152,13 @@
           <div class="settings-keylist">
             <div><span>Mover / Conduzir</span><strong>WASD / Setas / Joystick</strong></div>
             <div><span>Correr / Travão de Mão</span><strong>Shift / Espaço</strong></div>
-            <div><span>Entrar / Sair do LC200</span><strong>Tecla E ou F</strong></div>
+            <div><span>Entrar Condutor / Passageiro</span><strong>Tecla E ou F · Tecla T</strong></div>
+            <div><span>Caixa Manual H-Pattern</span><strong>Embraiagem [C] + 1–6 / N / - (R) · Q/Z</strong></div>
             <div><span>Abrir Portas / Porta-Malas</span><strong>Tecla R (perto da porta/traseira)</strong></div>
             <div><span>Trancar / Destrancar SUV</span><strong>Tocar/Clicar no LC200 ou Chave</strong></div>
             <div><span>Inventário e Bolsos</span><strong>Tecla B / Botão Mochila</strong></div>
             <div><span>Faróis / Máximos / Ignição</span><strong>L · K · I</strong></div>
-            <div><span>Piscas / 4 Piscas / Diff Lock</span><strong>[ · ] · X · U</strong></div>
+            <div><span>Piscas / 4 Piscas / LSD Lock</span><strong>[ · ] · X · U</strong></div>
             <div><span>3ª / 1ª Pessoa · Mapa</span><strong>V · M</strong></div>
           </div>
         </section>
@@ -264,7 +265,8 @@
         <span id="hud-vehicle-context-label" class="hud-ctx-label">LC200 V8</span>
         <div class="hud-ctx-actions">
           <button id="btn-ctx-lock" class="hud-ctx-btn" type="button">Trancar</button>
-          <button id="btn-ctx-enter" class="hud-ctx-btn hud-ctx-btn-primary" type="button" hidden>Entrar (E)</button>
+          <button id="btn-ctx-enter" class="hud-ctx-btn hud-ctx-btn-primary" type="button" hidden>Condutor (E)</button>
+          <button id="btn-ctx-enter-passenger" class="hud-ctx-btn" type="button" hidden>Passageiro (T)</button>
           <button id="btn-ctx-trunk-door" class="hud-ctx-btn" type="button" hidden>Abrir Tampa (R)</button>
           <button id="btn-ctx-trunk-open" class="hud-ctx-btn hud-ctx-btn-primary" type="button" hidden>Bagageira</button>
         </div>
@@ -292,29 +294,30 @@
       </button>
     </div>
 
-    <!-- Contextual Driving HUD (Visible ONLY while entering / seated / exiting vehicle) -->
+    <!-- Contextual LIVE RUSSIA-Inspired Driving HUD (Peripheral layout keeping center road open) -->
     <section id="vehicle-hud" class="vehicle-hud" aria-label="Painel de Condução Toyota Land Cruiser 200 V8" hidden>
-      <!-- Top-Right Vertical Driving Mode Selector -->
-      <aside class="veh-mode-dock" aria-label="Modo de Condução">
-        <span class="veh-mode-kicker">MODO</span>
+      <!-- Top-Right Compact Vertical Driving Mode Rail -->
+      <aside id="veh-mode-dock" class="veh-mode-dock" aria-label="Modo de Condução">
+        <span class="veh-mode-kicker">PERFIL</span>
         <button class="veh-mode-btn" type="button" data-drive-mode="Sport-" title="Modo Sport- (Suave até 240 km/h)">Sport-</button>
-        <button class="veh-mode-btn active" type="button" data-drive-mode="Comfort" title="Modo Comfort (Equilibrado até 280 km/h)">Comfort</button>
-        <button class="veh-mode-btn" type="button" data-drive-mode="Sport+" title="Modo Sport+ (Máximo até 500 km/h)">Sport+</button>
-        <button class="veh-mode-btn" type="button" data-drive-mode="SUV" title="Modo SUV (Suspensão elevada off-road)">SUV</button>
+        <button class="veh-mode-btn active" type="button" data-drive-mode="Comfort" title="Modo Normal / Comfort (até 280 km/h)">Normal</button>
+        <button class="veh-mode-btn" type="button" data-drive-mode="Sport+" title="Modo Sport+ (Desportivo até 500 km/h)">Sport</button>
+        <button class="veh-mode-btn" type="button" data-drive-mode="SUV" title="Modo SUV (Suspensão elevada)">SUV</button>
       </aside>
 
-      <!-- Center-Left Instruments + Directional Arc + Fuel & Mechanical Bars -->
+      <!-- Bottom-Left Instrument Cluster (Speedometer, Tachometer, Signals, Fuel & Mech Health) -->
       <div class="veh-gauges-cluster">
-        <div class="veh-signal-arc" aria-label="Indicadores de direção">
-          <button id="btn-veh-signal-left" class="veh-sig-btn" type="button" title="Pisca Esquerdo ([)" aria-label="Pisca Esquerdo">◀</button>
-          <span class="veh-signal-arc-line" aria-hidden="true"></span>
-          <button id="btn-veh-hazard" class="veh-sig-hazard" type="button" title="4 Piscas (X)" aria-label="4 Piscas">▲</button>
-          <span class="veh-signal-arc-line" aria-hidden="true"></span>
-          <button id="btn-veh-signal-right" class="veh-sig-btn" type="button" title="Pisca Direito (])" aria-label="Pisca Direito">▶</button>
+        <div class="veh-cluster-top">
+          <div class="veh-signal-arc" aria-label="Indicadores de direção">
+            <button id="btn-veh-signal-left" class="veh-sig-btn" type="button" title="Pisca Esquerdo ([)" aria-label="Pisca Esquerdo">◀</button>
+            <button id="btn-veh-hazard" class="veh-sig-hazard" type="button" title="4 Piscas (X)" aria-label="4 Piscas">▲</button>
+            <button id="btn-veh-signal-right" class="veh-sig-btn" type="button" title="Pisca Direito (])" aria-label="Pisca Direito">▶</button>
+          </div>
+          <span id="veh-seat-role-badge" class="veh-seat-badge">CONDUTOR · V8 RWD</span>
         </div>
 
         <div class="veh-dials-row">
-          <!-- Large Speedometer (0–500 km/h) -->
+          <!-- Primary Speedometer -->
           <div class="veh-dial veh-dial-speed">
             <svg viewBox="0 0 120 120" class="veh-dial-svg" aria-hidden="true">
               <circle cx="60" cy="60" r="52" class="veh-dial-bg"></circle>
@@ -331,7 +334,7 @@
             </div>
           </div>
 
-          <!-- Medium Tachometer (0–6500 RPM) -->
+          <!-- Tachometer -->
           <div class="veh-dial veh-dial-rpm">
             <svg viewBox="0 0 100 100" class="veh-dial-svg" aria-hidden="true">
               <circle cx="50" cy="50" r="44" class="veh-dial-bg"></circle>
@@ -350,15 +353,12 @@
             </div>
           </div>
 
-          <!-- Aux Telemetry Dial (Gear / Temp / Engine / 4WD) -->
+          <!-- Gear / Engine / Drivetrain Status -->
           <div class="veh-dial veh-dial-aux">
-            <svg viewBox="0 0 100 100" class="veh-dial-svg" aria-hidden="true">
-              <circle cx="50" cy="50" r="44" class="veh-dial-bg"></circle>
-            </svg>
             <div class="veh-aux-content">
-              <span id="veh-gear-active" class="veh-gear-badge">P</span>
+              <span id="veh-gear-active" class="veh-gear-badge">N</span>
               <span id="veh-engine-badge" class="veh-status-tag">DESLIGADO</span>
-              <span id="veh-drivetrain-badge" class="veh-status-tag">4H FULL</span>
+              <span id="veh-drivetrain-badge" class="veh-status-tag">RWD</span>
               <span id="veh-temp-value" class="veh-temp-tag">88°C · <em id="veh-lights-state">OFF</em></span>
             </div>
           </div>
@@ -383,61 +383,81 @@
         </div>
       </div>
 
-      <!-- Bottom Cockpit Strip: Pedals (Left) + Ignition & H-Gear Selector (Center) + Camera & Exit (Right) -->
+      <!-- Bottom Cockpit Strip: Steer (Left) + Ignition & Physical H-Gate (Center) + Pedals & Camera/Exit (Right) -->
       <div class="veh-bottom-deck">
-        <div class="veh-pedals-deck" aria-label="Pedais e Direção">
+        <div id="veh-steer-deck" class="veh-pedals-deck veh-steer-deck" aria-label="Direção tátil">
           <div class="veh-steer-pair">
             <button id="btn-veh-steer-left" class="veh-pedal-btn veh-steer-btn" type="button" aria-label="Virar à esquerda">◀</button>
             <button id="btn-veh-steer-right" class="veh-pedal-btn veh-steer-btn" type="button" aria-label="Virar à direita">▶</button>
           </div>
-          <button id="btn-veh-clutch" class="veh-pedal-slim veh-pedal-clutch" type="button" aria-label="Embraiagem (C)" title="Embraiagem (Tecla C)">
-            <span>EMB.</span>
-          </button>
-          <button id="btn-veh-brake" class="veh-pedal-slim veh-pedal-brake" type="button" aria-label="Travão / Marcha-atrás (S)" title="Travão (S)">
-            <span>TRAV.</span>
-          </button>
-          <button id="btn-veh-throttle" class="veh-pedal-wide veh-pedal-gas" type="button" aria-label="Acelerador (W)" title="Acelerador (W)">
-            <span class="veh-pedal-plate" aria-hidden="true">•••</span>
-            <span>ACELERAR</span>
-          </button>
+          <div class="veh-aux-tools" role="toolbar" aria-label="Comandos auxiliares do veículo">
+            <button id="btn-veh-lights" class="veh-ctrl-btn" type="button" title="Faróis (L)">Faróis</button>
+            <button id="btn-veh-highbeam" class="veh-ctrl-btn" type="button" title="Máximos (K)">Máx.</button>
+            <button id="btn-veh-difflock" class="veh-ctrl-btn" type="button" title="Bloqueio Diferencial Traseiro (U)">LSD</button>
+            <button id="btn-veh-horn" class="veh-ctrl-btn" type="button" title="Buzina (H)">Buzina</button>
+            <button id="btn-veh-handbrake" class="veh-ctrl-btn" type="button" title="Travão de mão (Espaço)">P-Brake</button>
+          </div>
         </div>
 
-        <div class="veh-center-console-hud">
+        <div id="veh-center-console-hud" class="veh-center-console-hud">
           <button id="btn-veh-ignition" class="veh-ignition-dial" type="button" title="Ignição do Motor (I)" aria-label="Botão de Ignição">
             <span class="veh-ign-ring"></span>
             <span class="veh-ign-core">ENGINE<br>START</span>
           </button>
 
-          <div class="veh-hgear-box" role="group" aria-label="Seletor de Caixa H">
-            <div class="veh-hgear-track">
-              <button class="veh-hgear-btn" type="button" data-gear-mode="D">D</button>
-              <button class="veh-hgear-btn" type="button" data-gear-mode="S">S</button>
-              <button class="veh-hgear-btn" type="button" data-gear-mode="M">M</button>
-              <button class="veh-hgear-btn" type="button" data-gear-mode="R">R</button>
+          <!-- Physical H-Pattern 6-Speed Manual Shifter Gate -->
+          <div id="veh-hgate-shell" class="veh-hgear-box" role="group" aria-label="Caixa Manual Padrão H">
+            <div class="veh-hgate-head">
+              <span class="veh-hgate-title">CAIXA MANUAL H</span>
+              <span id="veh-clutch-hint" class="veh-clutch-hint">EMB. [C]</span>
             </div>
-            <div class="veh-hgear-aux">
-              <button class="veh-hgear-sub active" type="button" data-gear-mode="P" title="Parqueamento (P)">P</button>
-              <button class="veh-hgear-sub" type="button" data-gear-mode="N" title="Ponto Morto (N)">N</button>
-              <button id="btn-veh-shift-up" class="veh-hgear-shift" type="button" title="Subir Mudança (Q)" hidden>+</button>
-              <button id="btn-veh-shift-down" class="veh-hgear-shift" type="button" title="Descer Mudança (Z)" hidden>−</button>
+            <div class="veh-hgate-board">
+              <svg viewBox="0 0 156 64" class="veh-hgate-rails" aria-hidden="true">
+                <line x1="20" y1="12" x2="20" y2="32" />
+                <line x1="58" y1="12" x2="58" y2="52" />
+                <line x1="98" y1="12" x2="98" y2="52" />
+                <line x1="136" y1="12" x2="136" y2="52" />
+                <line x1="20" y1="32" x2="136" y2="32" />
+              </svg>
+              <div id="veh-hgate-knob" class="veh-hgate-knob" aria-hidden="true"><span>N</span></div>
+              <button class="veh-hgate-slot" style="left:6px;top:2px" type="button" data-gear-mode="R" title="Marcha-atrás (-)">R</button>
+              <button class="veh-hgate-slot" style="left:44px;top:2px" type="button" data-gear-mode="1" title="1ª (Tecla 1)">1</button>
+              <button class="veh-hgate-slot" style="left:84px;top:2px" type="button" data-gear-mode="3" title="3ª (Tecla 3)">3</button>
+              <button class="veh-hgate-slot" style="left:122px;top:2px" type="button" data-gear-mode="5" title="5ª (Tecla 5)">5</button>
+              <button class="veh-hgate-slot veh-hgate-neutral active" style="left:64px;top:22px" type="button" data-gear-mode="N" title="Ponto Morto (N / 0)">N</button>
+              <button class="veh-hgate-slot" style="left:44px;top:40px" type="button" data-gear-mode="2" title="2ª (Tecla 2)">2</button>
+              <button class="veh-hgate-slot" style="left:84px;top:40px" type="button" data-gear-mode="4" title="4ª (Tecla 4)">4</button>
+              <button class="veh-hgate-slot" style="left:122px;top:40px" type="button" data-gear-mode="6" title="6ª (Tecla 6)">6</button>
             </div>
-          </div>
-
-          <div class="veh-aux-tools" role="toolbar" aria-label="Comandos auxiliares do veículo">
-            <button id="btn-veh-lights" class="veh-ctrl-btn" type="button" title="Faróis (L)">Faróis</button>
-            <button id="btn-veh-highbeam" class="veh-ctrl-btn" type="button" title="Máximos (K)">Máx.</button>
-            <button id="btn-veh-difflock" class="veh-ctrl-btn" type="button" title="4H Lock (U)">4H Lock</button>
-            <button id="btn-veh-horn" class="veh-ctrl-btn" type="button" title="Buzina (H)">Buzina</button>
-            <button id="btn-veh-handbrake" class="veh-ctrl-btn" type="button" title="Travão de mão (Espaço)">Travão Mão</button>
+            <div class="veh-hgear-seq">
+              <button id="btn-veh-shift-up" class="veh-hgear-shift" type="button" title="Subir Mudança (Q)">+ Q</button>
+              <button id="btn-veh-shift-down" class="veh-hgear-shift" type="button" title="Descer Mudança (Z)">− Z</button>
+            </div>
           </div>
         </div>
 
-        <div class="veh-right-dock">
-          <button id="btn-veh-camera" class="veh-cam-rect-btn" type="button" title="Alternar Câmara do Veículo (V)">
-            <span class="veh-cam-kicker">CÂMERA</span>
-            <span id="veh-camera-label" class="veh-cam-sub">Traseira Distante</span>
-          </button>
-          <button id="btn-veh-exit" class="veh-exit-btn" type="button" title="Sair do veículo (E)">SAIR (E)</button>
+        <div class="veh-right-cluster">
+          <div id="veh-pedals-deck" class="veh-pedals-deck" aria-label="Pedais Embraiagem, Travão e Acelerador">
+            <button id="btn-veh-clutch" class="veh-pedal-slim veh-pedal-clutch" type="button" aria-label="Embraiagem (C)" title="Embraiagem (Tecla C)">
+              <span>EMB.</span>
+              <em>C</em>
+            </button>
+            <button id="btn-veh-brake" class="veh-pedal-slim veh-pedal-brake" type="button" aria-label="Travão (S)" title="Travão (S)">
+              <span>TRAV.</span>
+              <em>S</em>
+            </button>
+            <button id="btn-veh-throttle" class="veh-pedal-wide veh-pedal-gas" type="button" aria-label="Acelerador (W)" title="Acelerador (W)">
+              <span class="veh-pedal-plate" aria-hidden="true">•••</span>
+              <span>ACELERAR</span>
+            </button>
+          </div>
+          <div class="veh-right-dock">
+            <button id="btn-veh-camera" class="veh-cam-rect-btn" type="button" title="Alternar Câmara do Veículo (V)">
+              <span class="veh-cam-kicker">CÂMERA</span>
+              <span id="veh-camera-label" class="veh-cam-sub">Traseira Distante</span>
+            </button>
+            <button id="btn-veh-exit" class="veh-exit-btn" type="button" title="Sair do veículo (E)">SAIR (E)</button>
+          </div>
         </div>
       </div>
     </section>

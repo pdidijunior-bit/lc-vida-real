@@ -13,6 +13,7 @@ export const DEFAULT_KEY_MAP = Object.freeze({
   toggleScaleGrid: ['g'],
   toggleMap: ['m'],
   interact: ['e', 'f'],
+  passengerInteract: ['t'],
   doorsInteract: ['r'],
   horn: ['h'],
   lights: ['l'],
@@ -45,6 +46,7 @@ export class InputManager {
     this._pendingToggleScaleGrid = false;
     this._pendingToggleMap = false;
     this._pendingInteract = false;
+    this._pendingPassengerInteract = false;
     this._pendingDoorsInteract = false;
     this._pendingLights = false;
     this._pendingHighBeam = false;
@@ -56,6 +58,7 @@ export class InputManager {
     this._pendingToggleInventory = false;
     this._pendingShiftUp = false;
     this._pendingShiftDown = false;
+    this._pendingDirectGear = null;
     this._pendingQuickSlot = -1;
     this._pendingCanvasTap = null;
 
@@ -107,6 +110,8 @@ export class InputManager {
         this._pendingToggleMap = true;
       } else if (this._matches(key, this.keyMap.interact)) {
         this._pendingInteract = true;
+      } else if (this._matches(key, this.keyMap.passengerInteract)) {
+        this._pendingPassengerInteract = true;
       } else if (this._matches(key, this.keyMap.doorsInteract)) {
         this._pendingDoorsInteract = true;
       } else if (this._matches(key, this.keyMap.lights)) {
@@ -131,6 +136,13 @@ export class InputManager {
         this._pendingShiftDown = true;
       } else if (key === '1' || key === '2' || key === '3' || key === '4' || key === '5') {
         this._pendingQuickSlot = Number(key) - 1;
+        this._pendingDirectGear = key;
+      } else if (key === '6') {
+        this._pendingDirectGear = '6';
+      } else if (key === 'n' || key === '0') {
+        this._pendingDirectGear = 'N';
+      } else if (key === '-' || key === 'backspace') {
+        this._pendingDirectGear = 'R';
       }
     };
 
@@ -149,6 +161,8 @@ export class InputManager {
       this._virtualClutch = 0;
       this._virtualMove[0] = 0;
       this._virtualMove[1] = 0;
+      this._pendingPassengerInteract = false;
+      this._pendingDirectGear = null;
     };
 
     this._onPointerDown = e => {
@@ -265,6 +279,14 @@ export class InputManager {
     this._pendingInteract = true;
   }
 
+  requestPassengerInteract() {
+    this._pendingPassengerInteract = true;
+  }
+
+  requestDirectGear(slot) {
+    this._pendingDirectGear = slot ?? null;
+  }
+
   requestDoorsInteract() {
     this._pendingDoorsInteract = true;
   }
@@ -319,9 +341,12 @@ export class InputManager {
     const kbBrake = this._anyKeyDown(this.keyMap.backward) ? 1 : 0;
     const kbClutch = this._anyKeyDown(this.keyMap.clutch) ? 1 : 0;
 
+    const steerAxis = Math.max(-1, Math.min(1, kbX + this._virtualMove[0]));
+
     const command = {
       moveX,
       moveY,
+      steerAxis,
       throttle: Math.max(0, Math.min(1, Math.max(kbThrottle, this._virtualThrottle, Math.max(0, this._virtualMove[1])))),
       brake: Math.max(0, Math.min(1, Math.max(kbBrake, this._virtualBrake, Math.max(0, -this._virtualMove[1])))),
       clutch: Math.max(0, Math.min(1, Math.max(kbClutch, this._virtualClutch))),
@@ -336,6 +361,7 @@ export class InputManager {
       toggleScaleGrid: this._pendingToggleScaleGrid,
       toggleMap: this._pendingToggleMap,
       interact: this._pendingInteract,
+      passengerInteract: this._pendingPassengerInteract,
       doorsInteract: this._pendingDoorsInteract,
       toggleLights: this._pendingLights,
       toggleHighBeam: this._pendingHighBeam,
@@ -347,6 +373,7 @@ export class InputManager {
       toggleInventory: this._pendingToggleInventory,
       shiftUp: this._pendingShiftUp,
       shiftDown: this._pendingShiftDown,
+      directGear: this._pendingDirectGear,
       quickSlot: this._pendingQuickSlot,
       canvasTap: this._pendingCanvasTap
     };
@@ -359,6 +386,7 @@ export class InputManager {
     this._pendingToggleScaleGrid = false;
     this._pendingToggleMap = false;
     this._pendingInteract = false;
+    this._pendingPassengerInteract = false;
     this._pendingDoorsInteract = false;
     this._pendingLights = false;
     this._pendingHighBeam = false;
@@ -370,6 +398,7 @@ export class InputManager {
     this._pendingToggleInventory = false;
     this._pendingShiftUp = false;
     this._pendingShiftDown = false;
+    this._pendingDirectGear = null;
     this._pendingQuickSlot = -1;
     this._pendingCanvasTap = null;
 
