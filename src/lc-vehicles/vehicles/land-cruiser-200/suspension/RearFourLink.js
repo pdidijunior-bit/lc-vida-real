@@ -17,15 +17,17 @@ export class RearFourLink {
     const zRear = vehicle.spec.dimensions.rearAxleZ; // -1.425
     const track = vehicle.spec.dimensions.rearTrack; // 1.645
 
+    const axleY = vehicle.spec.wheels.visualOuterRadius ?? vehicle.spec.wheels.outerRadius;
+
     // Solid Live Rear Axle Housing Node (heaves + tilts dynamically with RL & RR travel)
     const axleNode = new VehicleNode('rear_live_axle');
-    axleNode.setPosition(0, 0.3965, zRear);
+    axleNode.setPosition(0, axleY, zRear);
     vehicle.chassisNode.addChild(axleNode);
 
     vehicle.createPart({
       name: 'rear_axle_tube',
       parentNode: axleNode,
-      geometry: cache.getGeometry('lc200_rear_axle_tube', () => MeshBuilder.cylinder('x', 0.048, 0.048, 1.44, 14)),
+      geometry: cache.getGeometry('lc200_rear_axle_tube', () => MeshBuilder.cylinder('x', 0.048, 0.048, 1.56, 14)),
       material: steel,
       lod: 'medium',
       maxDistSq: 4900
@@ -42,7 +44,7 @@ export class RearFourLink {
 
     // Rear Driveshaft connecting center transfer case (z=+0.15) to rear diff (z=-1.30)
     const propNode = new VehicleNode('rear_driveshaft');
-    propNode.setPosition(0.03, 0.38, -0.58);
+    propNode.setPosition(0.03, axleY - 0.01, -0.58);
     vehicle.chassisNode.addChild(propNode);
     vehicle.createPart({
       name: 'rear_driveshaft_tube',
@@ -57,7 +59,7 @@ export class RearFourLink {
     const links = {};
     for (const [id, side] of [['RL', 1], ['RR', -1]]) {
       const armNode = new VehicleNode(`rear_lower_link_${id}`);
-      armNode.setPosition(side * 0.48, 0.32, zRear + 0.62);
+      armNode.setPosition(side * 0.50, 0.37, zRear + 0.62);
       vehicle.chassisNode.addChild(armNode);
       vehicle.createPart({
         name: `rear_arm_l_${id}`,
@@ -70,7 +72,7 @@ export class RearFourLink {
       });
 
       const upperArm = new VehicleNode(`rear_upper_link_${id}`);
-      upperArm.setPosition(side * 0.34, 0.45, zRear + 0.42);
+      upperArm.setPosition(side * 0.36, 0.50, zRear + 0.42);
       vehicle.chassisNode.addChild(upperArm);
       vehicle.createPart({
         name: `rear_arm_u_${id}`,
@@ -83,7 +85,7 @@ export class RearFourLink {
       });
 
       const springNode = new VehicleNode(`rear_coil_${id}`);
-      springNode.setPosition(side * 0.56, 0.66, zRear);
+      springNode.setPosition(side * 0.58, 0.72, zRear);
       vehicle.chassisNode.addChild(springNode);
       vehicle.createPart({
         name: `rear_coil_helix_${id}`,
@@ -112,10 +114,8 @@ export class RearFourLink {
         const dyL = wheelTravels.RL ?? 0;
         const dyR = wheelTravels.RR ?? 0;
         const avgY = (dyL + dyR) * 0.5;
-        // Tilt axle around Z: +Z rotation lowers +X and raises -X -> tiltZ = atan2(dyL - dyR, track) * (-1) ? Wait:
-        // In Math3D.rotationZ(a): +X moves to +Y when sin(a) > 0! So a > 0 raises +X (Left)!
         const rollZ = Math.atan2(dyL - dyR, track);
-        axleNode.setPosition(0, 0.3965 + avgY, zRear);
+        axleNode.setPosition(0, axleY + avgY, zRear);
         axleNode.setRotation(0, 0, rollZ);
         propNode.setRotation(-Math.atan2(avgY, 1.48), 0, 0);
 

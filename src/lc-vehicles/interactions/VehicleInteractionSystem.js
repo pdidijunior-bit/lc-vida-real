@@ -125,6 +125,21 @@ export class VehicleInteractionSystem {
   toggleNearest(worldPos, maxDist = 2.75) {
     const id = this.findNearestZone(worldPos, maxDist);
     if (!id) return null;
+    if (id === 'tailgateUpper' || id === 'tailgateLower') {
+      const anyOpen =
+        this.getState('tailgateUpper') === 'open' ||
+        this.getState('tailgateUpper') === 'opening' ||
+        this.getState('tailgateLower') === 'open' ||
+        this.getState('tailgateLower') === 'opening';
+      if (anyOpen) {
+        this.close('tailgateUpper');
+        this.close('tailgateLower');
+      } else {
+        this.open('tailgateUpper');
+        this.open('tailgateLower');
+      }
+      return id;
+    }
     this.toggle(id);
     return id;
   }

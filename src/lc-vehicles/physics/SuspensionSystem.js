@@ -13,8 +13,8 @@ export class SuspensionSystem {
     const susp = spec.suspension;
 
     this.restCompression = susp.restCompression; // 0.095 m
-    this.maxTravel = susp.maxTravel; // 0.230 m
-    this.wheelRadius = spec.wheels.outerRadius; // 0.3965 m
+    this.maxTravel = susp.maxTravel; // 0.240 m
+    this.wheelRadius = spec.wheels.visualOuterRadius ?? spec.wheels.outerRadius; // 0.448 m
 
     this.frontK = susp.frontSpringK;
     this.rearK = susp.rearSpringK;

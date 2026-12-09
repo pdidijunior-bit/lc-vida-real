@@ -23,17 +23,17 @@ export class VillaExpansion {
     const m = this.m;
     if (variant === 'cantilever') {
       // Sculptural cantilevered roof fin over front upper terrace
-      builder._box('Roof', [-4.0, 10.25, -12.6], [18.0, 0.32, 3.2], m.aluminum);
-      builder._box('Exterior', [-4.0, 10.50, -14.1], [14.0, 0.14, 0.16], m.ledWarm, { lod: 'detail' });
+      builder._box('Roof', [-4.0, 10.04, -12.6], [18.0, 0.32, 3.2], m.aluminum);
+      builder._box('Exterior', [-4.0, 10.29, -14.1], [14.0, 0.14, 0.16], m.ledWarm, { lod: 'detail' });
     } else if (variant === 'terracotta') {
       // Warm terracotta eaves parapet accent
-      builder._box('Roof', [-0.4, 9.65, -10.8], [31.8, 0.55, 0.85], m.terracottaRoof);
-      builder._box('Roof', [-0.4, 9.65, 14.5], [31.8, 0.55, 0.85], m.terracottaRoof);
+      builder._box('Roof', [-0.4, 9.44, -10.8], [31.8, 0.55, 0.85], m.terracottaRoof);
+      builder._box('Roof', [-0.4, 9.44, 14.5], [31.8, 0.55, 0.85], m.terracottaRoof);
     } else if (variant === 'courtyard') {
-      // Decorative front garden pergola over pedestrian approach
-      builder._box('Exterior', [-4.4, 3.35, -16.8], [4.6, 0.18, 5.2], m.wood, { lod: 'detail' });
-      builder._box('Exterior', [-6.5, 1.65, -19.2], [0.24, 3.3, 0.24], m.stone, { lod: 'detail' });
-      builder._box('Exterior', [-2.3, 1.65, -19.2], [0.24, 3.3, 0.24], m.stone, { lod: 'detail' });
+      // Decorative front garden pergola grounded cleanly atop pedestrian paving (y = 0.06)
+      builder._box('Exterior', [-4.4, 3.20, -16.8], [4.6, 0.18, 5.2], m.wood, { lod: 'detail' });
+      builder._box('Exterior', [-6.5, 1.60, -19.2], [0.24, 3.08, 0.24], m.stone, { lod: 'detail' });
+      builder._box('Exterior', [-2.3, 1.60, -19.2], [0.24, 3.08, 0.24], m.stone, { lod: 'detail' });
     }
   }
 
@@ -61,12 +61,16 @@ export class VillaExpansion {
         }
       );
 
-      builder.buildVilla(401 + i, slot.lotId);
+      builder.buildVilla(401 + i, slot.lotId, { hasStreetExtension: true });
       this._addArchitecturalVariant(builder, slot.variant);
 
-      // Street connection apron bridging the 4m setback cleanly to West Boulevard sidewalk (-1514)
-      builder._box('Exterior', [9.1, 0.03, -26.0], [7.8, 0.06, 4.2], this.m.paving);
-      builder._box('Exterior', [-4.4, 0.03, -26.0], [2.8, 0.06, 4.2], this.m.paving);
+      // Street connection apron bridging the 4m setback cleanly to West Boulevard sidewalk (-1514) with zero overlap at z=-24.0
+      builder._box('Exterior', [9.10, 0.02, -26.05], [7.80, 0.08, 4.10], this.m.paving);
+      builder._box('Exterior', [-4.40, 0.02, -26.05], [2.80, 0.08, 4.10], this.m.paving);
+      builder._box('ExteriorFinishes', [5.14, 0.0275, -26.05], [0.12, 0.095, 4.10], this.m.curb, { lod: 'medium' });
+      builder._box('ExteriorFinishes', [13.06, 0.0275, -26.05], [0.12, 0.095, 4.10], this.m.curb, { lod: 'medium' });
+      builder._box('ExteriorFinishes', [-5.86, 0.0275, -26.05], [0.12, 0.095, 4.10], this.m.curb, { lod: 'medium' });
+      builder._box('ExteriorFinishes', [-2.94, 0.0275, -26.05], [0.12, 0.095, 4.10], this.m.curb, { lod: 'medium' });
 
       const components = builder.getComponents();
       for (let c = 0; c < components.length; c++) {

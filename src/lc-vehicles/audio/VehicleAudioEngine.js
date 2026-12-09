@@ -23,6 +23,7 @@ export class VehicleAudioEngine {
 
     this._skidGain = null;
     this._skidFilter = null;
+    this._lastEngineState = 'off';
     this._lastCueTimes = new Map();
   }
 
@@ -47,15 +48,15 @@ export class VehicleAudioEngine {
       this._ctx = ctx;
 
       const master = ctx.createGain();
-      master.gain.value = 0.24;
+      master.gain.value = 0.25;
       master.connect(ctx.destination);
       this._masterGain = master;
 
-      // Dual-bank 3UR-FE V8 Synthesis (sawtooth + triangle waves shaped by dynamic lowpass)
+      // Dual-bank 3UR-FE V8 Synthesis (sawtooth + triangle waves + sub octave shaped by dynamic lowpass)
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 180;
-      filter.Q.value = 2.2;
+      filter.Q.value = 2.4;
 
       const v8Gain = ctx.createGain();
       v8Gain.gain.value = 0;
@@ -143,6 +144,75 @@ export class VehicleAudioEngine {
   setHorn(active) {
     this._hornActive = Boolean(active);
     if (this._hornActive) this._ensureContext();
+  }
+
+  playStarterCrank() {
+    if (!this._canPlayCue('starterCrank', 400) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      // Solenoid key-turn click
+      const click = this._ctx.createOscillator();
+      const clickG = this._ctx.createGain();
+      click.type = 'square';
+      click.frequency.setValueAtTime(1450, now);
+      click.frequency.exponentialRampToValueAtTime(320, now + 0.03);
+      clickG.gain.setValueAtTime(0.14, now);
+      clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      click.connect(clickG);
+      clickG.connect(this._masterGain);
+      click.start(now);
+      click.stop(now + 0.04);
+
+      // Rhythmic starter gear whine + 4 compression strokes over ~0.54s
+      const whine = this._ctx.createOscillator();
+      const whineFilter = this._ctx.createBiquadFilter();
+      const whineG = this._ctx.createGain();
+      whine.type = 'sawtooth';
+      whine.frequency.setValueAtTime(215, now + 0.02);
+      whineFilter.type = 'bandpass';
+      whineFilter.frequency.value = 460;
+      whineFilter.Q.value = 2.0;
+
+      whineG.gain.setValueAtTime(0.001, now + 0.02);
+      for (let i = 0; i < 4; i++) {
+        const t = now + 0.04 + i * 0.125;
+        whineG.gain.linearRampToValueAtTime(0.14, t + 0.03);
+        whine.frequency.setValueAtTime(235, t + 0.03);
+        whineG.gain.linearRampToValueAtTime(0.06, t + 0.10);
+        whine.frequency.setValueAtTime(195, t + 0.10);
+      }
+      whineG.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+      whine.connect(whineFilter);
+      whineFilter.connect(whineG);
+      whineG.connect(this._masterGain);
+      whine.start(now + 0.02);
+      whine.stop(now + 0.58);
+    } catch {}
+  }
+
+  playIgnitionCatch() {
+    if (!this._canPlayCue('ignCatch', 400) || !this._ensureContext() || !this._ctx) return;
+    try {
+      const now = this._ctx.currentTime;
+      const bark = this._ctx.createOscillator();
+      const filter = this._ctx.createBiquadFilter();
+      const g = this._ctx.createGain();
+      bark.type = 'sawtooth';
+      bark.frequency.setValueAtTime(58, now);
+      bark.frequency.exponentialRampToValueAtTime(92, now + 0.16);
+      bark.frequency.exponentialRampToValueAtTime(46, now + 0.65);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, now);
+      filter.frequency.exponentialRampToValueAtTime(240, now + 0.70);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.28, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      bark.connect(filter);
+      filter.connect(g);
+      g.connect(this._masterGain);
+      bark.start(now);
+      bark.stop(now + 0.75);
+    } catch {}
   }
 
   playDoorLatch(opening = true) {
@@ -329,39 +399,58 @@ export class VehicleAudioEngine {
 
   update(dt, vehicle, physics, isPlayerInside = false) {
     const eng = vehicle.powertrain.engine;
+    const prevState = this._lastEngineState;
+    this._lastEngineState = eng.state;
+
     if (isPlayerInside && eng.state !== 'off') {
       this._ensureContext();
     }
     if (!this._started || !this._ctx) return;
 
-    const now = this._ctx.currentTime;
-    const isRunning = eng.state === 'running' || eng.state === 'cranking';
+    // Trigger authentic starter crank and V8 ignition catch audio on state transitions
+    if (prevState !== 'cranking' && eng.state === 'cranking') {
+      this.playStarterCrank();
+    } else if (prevState === 'cranking' && eng.state === 'running') {
+      this.playIgnitionCatch();
+    }
 
-    if (isRunning && eng.rpm > 30) {
+    const now = this._ctx.currentTime;
+    const isRunning = eng.state === 'running';
+
+    if (isRunning && eng.rpm > 120) {
       // V8 4-stroke firing frequency: 4 firings per revolution -> rpm * 4 / 60
-      const firingHz = Math.max(24, (eng.rpm * 4) / 60);
+      const firingHz = Math.max(28, (eng.rpm * 4) / 60);
       this._v8OscA.frequency.setTargetAtTime(firingHz, now, 0.04);
       this._v8OscB.frequency.setTargetAtTime(firingHz * 0.5, now, 0.04);
       this._v8SubOsc.frequency.setTargetAtTime(firingHz * 0.25, now, 0.04);
 
       const load = eng.throttle;
-      const cutoff = 160 + (eng.rpm / 6000) * 620 + load * 480;
+      const overrunBurble = load < 0.04 && eng.rpm > 1600 ? 110 : 0;
+      const cutoff = 165 + (eng.rpm / 6000) * 660 + load * 520 + overrunBurble;
       this._v8Filter.frequency.setTargetAtTime(cutoff, now, 0.05);
 
-      const vol = (isPlayerInside ? 0.22 : 0.09) + load * 0.16 + (eng.state === 'cranking' ? 0.10 : 0);
+      const vol = (isPlayerInside ? 0.23 : 0.10) + load * 0.17 + (eng.rpm > 1100 ? 0.03 : 0);
       this._v8Gain.gain.setTargetAtTime(vol, now, 0.05);
+    } else if (eng.state === 'cranking') {
+      // Quiet V8 compression thump under starter motor
+      const crankHz = Math.max(18, (eng.rpm * 4) / 60);
+      this._v8OscA.frequency.setTargetAtTime(crankHz, now, 0.04);
+      this._v8OscB.frequency.setTargetAtTime(crankHz * 0.5, now, 0.04);
+      this._v8SubOsc.frequency.setTargetAtTime(crankHz * 0.25, now, 0.04);
+      this._v8Filter.frequency.setTargetAtTime(140, now, 0.05);
+      this._v8Gain.gain.setTargetAtTime(isPlayerInside ? 0.09 : 0.04, now, 0.04);
     } else {
-      this._v8Gain.gain.setTargetAtTime(0, now, 0.08);
+      this._v8Gain.gain.setTargetAtTime(0, now, 0.07);
     }
 
     // Horn
     this._hornGain.gain.setTargetAtTime(this._hornActive ? 0.26 : 0, now, 0.02);
 
-    // Tire squeal / gravel noise on high slip
+    // Tire squeal / gravel noise only on genuinely high slip
     const slips = physics.state.wheelSlips;
     const maxSlip = Math.max(slips.FL, slips.FR, slips.RL, slips.RR);
     const speed = Math.abs(physics.state.speedMps);
-    const skidAmt = speed > 2.2 && maxSlip > 0.28 ? Math.min(0.18, (maxSlip - 0.28) * 0.35) : 0;
+    const skidAmt = speed > 3.2 && maxSlip > 0.42 ? Math.min(0.16, (maxSlip - 0.42) * 0.32) : 0;
     this._skidGain.gain.setTargetAtTime(skidAmt, now, 0.04);
   }
 

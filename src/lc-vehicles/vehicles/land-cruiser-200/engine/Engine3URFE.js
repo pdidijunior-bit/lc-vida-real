@@ -40,7 +40,8 @@ export class Engine3URFE {
     this.mechanicalHealthPct = 100;
     this.faultReason = null;
     this._crankTimer = 0;
-    this._starterDuration = 0.48;
+    this._starterDuration = 0.56;
+    this._startupFlareTimer = 0;
 
     const perf = spec.performanceProfile ?? {};
     this.powerMultiplier = perf.powerMultiplier ?? 1.0;
@@ -114,12 +115,14 @@ export class Engine3URFE {
     this.faultReason = null;
     this.state = 'cranking';
     this._crankTimer = 0;
+    this._startupFlareTimer = 0;
     return this.state;
   }
 
   stopIgnition() {
     this.state = 'off';
     this._crankTimer = 0;
+    this._startupFlareTimer = 0;
     this.throttle = 0;
     this.currentTorqueNm = 0;
     this.currentPowerKw = 0;
@@ -174,7 +177,7 @@ export class Engine3URFE {
 
     if (this.state === 'cranking') {
       this._crankTimer += dt;
-      this.rpm = 240 + Math.sin(this._crankTimer * 36) * 35;
+      this.rpm = 215 + Math.sin(this._crankTimer * 42) * 46;
       this.currentTorqueNm = 0;
       this.currentPowerKw = 0;
       if (this._crankTimer >= this._starterDuration) {
@@ -183,10 +186,15 @@ export class Engine3URFE {
           this.faultReason = this.fuelPct <= 0.25 ? 'no_fuel' : 'mechanical_failure';
         } else {
           this.state = 'running';
-          this.rpm = this.idleRpm + 420;
+          this._startupFlareTimer = 1.10;
+          this.rpm = this.idleRpm + 580;
         }
       }
       return 0;
+    }
+
+    if (this._startupFlareTimer > 0) {
+      this._startupFlareTimer = Math.max(0, this._startupFlareTimer - dt);
     }
 
     // Realistic fuel consumption (still generous so normal play isn't punishing)
@@ -241,10 +249,11 @@ export class Engine3URFE {
       netTorque = engineBrakeNm + idleAssist;
     }
 
-    const targetFreeRpm = this.idleRpm + effThrottle * (this.redlineRpm - this.idleRpm);
+    const flareBoost = (this._startupFlareTimer / 1.10) * 520;
+    const targetFreeRpm = this.idleRpm + flareBoost + effThrottle * (this.redlineRpm - this.idleRpm);
     const stallSlip = (1 - lockupRatio) * (420 + effThrottle * 1450);
     const effDrivetrainRpm = clutchFreeRev ? 0 : drivetrainRpm;
-    const coupledRpm = Math.max(this.idleRpm, effDrivetrainRpm + stallSlip * effThrottle);
+    const coupledRpm = Math.max(this.idleRpm + flareBoost, effDrivetrainRpm + stallSlip * effThrottle);
     const desiredRpm = effDrivetrainRpm > this.idleRpm * 0.8
       ? coupledRpm + (targetFreeRpm - coupledRpm) * (1 - lockupRatio) * 0.35
       : targetFreeRpm;

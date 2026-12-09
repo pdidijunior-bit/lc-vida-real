@@ -1773,6 +1773,12 @@ body {
   box-shadow: 0 0 16px rgba(16, 185, 129, 0.48);
 }
 
+.veh-ignition-dial.needs-ignition {
+  border-color: #e0b457;
+  color: #fde9b8;
+  box-shadow: 0 0 14px rgba(224, 180, 87, 0.45);
+}
+
 .veh-ignition-dial.fault {
   border-color: #ef4444;
   color: #fecaca;

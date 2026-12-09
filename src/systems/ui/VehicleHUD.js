@@ -346,6 +346,7 @@ export class VehicleHUD {
       const eText = ENGINE_LABELS[tel.engineState] ?? 'DESLIGADO';
       if (this.engineBadge.textContent !== eText) this.engineBadge.textContent = eText;
       this.btnIgnition?.classList.toggle('active', tel.engineState === 'running' || tel.engineState === 'cranking');
+      this.btnIgnition?.classList.toggle('needs-ignition', tel.engineState === 'off');
       this.btnIgnition?.classList.toggle('fault', tel.engineState === 'fault');
     }
 

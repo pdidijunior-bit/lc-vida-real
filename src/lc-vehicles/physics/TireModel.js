@@ -4,17 +4,17 @@
  */
 export class TireModel {
   constructor(spec) {
-    this.wheelRadius = spec.wheels.outerRadius; // 0.3965 m
-    this.wheelInertia = spec.wheels.wheelMassKg * this.wheelRadius * this.wheelRadius * 0.55; // ~2.94 kg*m^2
-    this.peakMuLong = 1.06;
-    this.peakMuLat = 0.98;
-    this.longStiffness = 14.5;
-    this.latStiffness = 12.2;
+    this.wheelRadius = spec.wheels.visualOuterRadius ?? spec.wheels.outerRadius; // 0.448 m
+    this.wheelInertia = Math.max(5.8, spec.wheels.wheelMassKg * this.wheelRadius * this.wheelRadius * 0.85);
+    this.peakMuLong = 1.34;
+    this.peakMuLat = 1.26;
+    this.longStiffness = 14.0;
+    this.latStiffness = 20.0;
   }
 
   /**
    * Solves single wheel longitudinal + lateral forces in wheel-local frame (+Z forward, +X left).
-   * Writes result into `out` (zero allocation).
+   * Writes result into `out` (zero allocation). Uses 4 rotational sub-steps to prevent Euler spin chatter.
    */
   solveWheel(dt, {
     loadN,
@@ -26,7 +26,6 @@ export class TireModel {
     angularVel
   }, out) {
     if (loadN <= 5) {
-      // Airborne wheel spins freely
       const totalT = driveTorqueNm - Math.sign(angularVel) * brakeTorqueNm;
       const wNew = angularVel + (totalT / this.wheelInertia) * dt;
       out.forceLong = 0;
@@ -43,53 +42,56 @@ export class TireModel {
     const maxLongF = loadN * this.peakMuLong * grip;
     const maxLatF = loadN * this.peakMuLat * grip;
 
-    // 1. Apply drive & rolling resistance torque first to evaluate wheel hub velocity vs ground
     const rollResistTorque = loadN * surfaceProfile.rollingResistance * r * Math.sign(vzWheel || angularVel);
-    const roadReactionTorque = 0; // Computed below via tire force
-
-    // Semi-implicit step on wheel angular velocity against traction force
-    const speedRef = Math.max(0.75, Math.abs(vzWheel));
-    const vTire = angularVel * r;
-    const slipRatio = Math.max(-1.0, Math.min(1.0, (vTire - vzWheel) / speedRef));
-    const slipAngle = Math.atan2(vxWheel, Math.max(0.8, Math.abs(vzWheel)));
-
-    // Normalized nonlinear saturation curves
-    const rawLong = Math.tanh(slipRatio * this.longStiffness) * maxLongF;
-    const rawLat = -Math.tanh(Math.tan(slipAngle) * this.latStiffness * 0.36) * maxLatF;
-
-    // Friction circle (combined slip budget)
-    const fxNorm = rawLong / (maxLongF || 1);
+    const speedRef = Math.max(1.35, Math.abs(vzWheel));
+    const slipAngle = Math.atan2(vxWheel, Math.max(1.1, Math.abs(vzWheel)));
+    const rawLat = -Math.tanh(Math.tan(slipAngle) * this.latStiffness * 0.45) * maxLatF;
     const fyNorm = rawLat / (maxLatF || 1);
-    const comb = Math.hypot(fxNorm, fyNorm);
-    const circleScale = comb > 1 ? 1 / comb : 1;
 
-    const forceLong = rawLong * circleScale;
-    const forceLat = rawLat * circleScale;
+    const subSteps = 4;
+    const subDt = dt / subSteps;
+    let w = angularVel;
+    let avgForceLong = 0;
+    let avgForceLat = 0;
+    let lastSlipRatio = 0;
 
-    // Net torque acting on wheel rotational inertia
-    const tireGroundTorque = forceLong * r;
-    let netTorque = driveTorqueNm - tireGroundTorque - rollResistTorque;
+    for (let s = 0; s < subSteps; s++) {
+      const vTire = w * r;
+      const slipRatio = Math.max(-1.0, Math.min(1.0, (vTire - vzWheel) / speedRef));
+      lastSlipRatio = slipRatio;
 
-    // Static/dynamic brake torque strictly opposes current wheel rotation without flipping sign
-    let nextW = angularVel + (netTorque / this.wheelInertia) * dt;
-    if (brakeTorqueNm > 0) {
-      const maxBrakeDeltaW = (brakeTorqueNm / this.wheelInertia) * dt;
-      if (Math.abs(nextW) <= maxBrakeDeltaW) {
-        nextW = 0;
-      } else {
-        nextW -= Math.sign(nextW) * maxBrakeDeltaW;
+      const rawLong = Math.tanh(slipRatio * this.longStiffness) * maxLongF;
+      const fxNorm = rawLong / (maxLongF || 1);
+      const comb = Math.hypot(fxNorm, fyNorm);
+      const circleScale = comb > 1 ? 1 / comb : 1;
+
+      const forceLong = rawLong * circleScale;
+      const forceLat = rawLat * Math.max(0.65, circleScale);
+      avgForceLong += forceLong;
+      avgForceLat += forceLat;
+
+      const netTorque = driveTorqueNm - forceLong * r - rollResistTorque;
+      w += (netTorque / this.wheelInertia) * subDt;
+      if (brakeTorqueNm > 0) {
+        const maxBrakeDeltaW = (brakeTorqueNm / this.wheelInertia) * subDt;
+        if (Math.abs(w) <= maxBrakeDeltaW) {
+          w = 0;
+        } else {
+          w -= Math.sign(w) * maxBrakeDeltaW;
+        }
       }
     }
 
-    // Clamp excess wheelspin while permitting 500 km/h Sport+ target speed (~350 rad/s)
-    nextW = Math.max(-110, Math.min(460, nextW));
+    const forceLong = avgForceLong / subSteps;
+    const forceLat = avgForceLat / subSteps;
+    w = Math.max(-110, Math.min(460, w));
 
     out.forceLong = forceLong;
-    out.forceLat = forceLat + roadReactionTorque;
-    out.angularVel = nextW;
-    out.slipRatio = slipRatio;
+    out.forceLat = forceLat;
+    out.angularVel = w;
+    out.slipRatio = lastSlipRatio;
     out.slipAngle = slipAngle;
-    out.totalSlip = Math.hypot(slipRatio, Math.sin(slipAngle) * 1.4);
+    out.totalSlip = Math.hypot(lastSlipRatio, Math.sin(slipAngle) * 1.35);
     return out;
   }
 }

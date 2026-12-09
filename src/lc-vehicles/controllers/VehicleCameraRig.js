@@ -96,7 +96,7 @@ export class VehicleCameraRig {
       rig?.setHeadVisible?.(false);
       let eye;
       if (this.cameraMode === 'interior') {
-        eye = this.vehicle.bodyNode.localToWorldPoint([0.14, 1.38, -0.22], this._cabinScratch);
+        eye = this.vehicle.bodyNode.localToWorldPoint([0.14, 1.54, -0.22], this._cabinScratch);
       } else {
         eye = this.vehicle.getDriverEyeWorldPosition(this._eyeScratch);
       }
@@ -125,12 +125,12 @@ export class VehicleCameraRig {
     const speed = this.physics.state.speedMps;
     let targetYaw = camera.yaw;
     let targetPitch = camera.pitch;
-    let desiredDist = 7.2;
-    let pivotHeight = 1.52;
+    let desiredDist = 7.4;
+    let pivotHeight = 1.66;
 
     if (this.cameraMode === 'exterior_close') {
-      desiredDist = 4.65;
-      pivotHeight = 1.42;
+      desiredDist = 4.75;
+      pivotHeight = 1.56;
       if (speed > 1.2 && Math.abs(this.physics.state.yawRate) > 0.01) {
         const behindYaw = this.physics.state.yaw + Math.PI;
         let yDiff = behindYaw - camera.yaw;
@@ -141,8 +141,8 @@ export class VehicleCameraRig {
       targetYaw = camera.yaw;
     } else if (this.cameraMode === 'cinematic') {
       this._cinematicPhase += safeDt * 0.42;
-      desiredDist = 5.6 + Math.sin(this._cinematicPhase * 0.7) * 0.9;
-      pivotHeight = 1.18;
+      desiredDist = 5.7 + Math.sin(this._cinematicPhase * 0.7) * 0.9;
+      pivotHeight = 1.30;
       targetYaw = this.physics.state.yaw + Math.PI + Math.sin(this._cinematicPhase) * 0.55;
       targetPitch = 0.12 + Math.cos(this._cinematicPhase * 0.8) * 0.06;
     } else {

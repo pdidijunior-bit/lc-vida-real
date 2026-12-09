@@ -21,16 +21,16 @@ export class FrontDoubleWishbone {
       parentNode: vehicle.chassisNode,
       geometry: cache.getGeometry('lc200_front_diff', () => MeshBuilder.chamferedPrism(0.14, 0.11, 0.14, 0.03)),
       material: alu,
-      position: [0, 0.34, zFront],
+      position: [0, 0.40, zFront],
       lod: 'medium',
       maxDistSq: 4900
     });
     vehicle.createPart({
       name: 'front_steer_rack',
       parentNode: vehicle.chassisNode,
-      geometry: cache.getGeometry('lc200_steer_rack', () => MeshBuilder.cylinder('x', 0.022, 0.022, 0.86, 10)),
+      geometry: cache.getGeometry('lc200_steer_rack', () => MeshBuilder.cylinder('x', 0.022, 0.022, 0.92, 10)),
       material: steel,
-      position: [0, 0.31, zFront - 0.16],
+      position: [0, 0.37, zFront - 0.16],
       lod: 'detail',
       maxDistSq: 2500
     });
@@ -38,34 +38,33 @@ export class FrontDoubleWishbone {
     const corners = {};
     for (const [id, side] of [['FL', 1], ['FR', -1]]) {
       const lowerPivot = new VehicleNode(`susp_f_lower_${id}`);
-      lowerPivot.setPosition(side * 0.34, 0.31, zFront);
+      lowerPivot.setPosition(side * 0.36, 0.37, zFront);
       vehicle.chassisNode.addChild(lowerPivot);
       vehicle.createPart({
         name: `lca_${id}`,
         parentNode: lowerPivot,
-        geometry: cache.getGeometry(`lc200_lca_${side}`, () => MeshBuilder.box(0.21, 0.018, 0.12)),
+        geometry: cache.getGeometry(`lc200_lca_${side}`, () => MeshBuilder.box(0.22, 0.018, 0.12)),
         material: steel,
-        position: [side * 0.21, 0, 0],
+        position: [side * 0.22, 0, 0],
         lod: 'medium',
         maxDistSq: 4900
       });
 
       const upperPivot = new VehicleNode(`susp_f_upper_${id}`);
-      upperPivot.setPosition(side * 0.38, 0.54, zFront);
+      upperPivot.setPosition(side * 0.40, 0.60, zFront);
       vehicle.chassisNode.addChild(upperPivot);
       vehicle.createPart({
         name: `uca_${id}`,
         parentNode: upperPivot,
-        geometry: cache.getGeometry(`lc200_uca_${side}`, () => MeshBuilder.box(0.16, 0.015, 0.09)),
+        geometry: cache.getGeometry(`lc200_uca_${side}`, () => MeshBuilder.box(0.17, 0.015, 0.09)),
         material: steel,
-        position: [side * 0.16, 0, 0],
+        position: [side * 0.17, 0, 0],
         lod: 'medium',
         maxDistSq: 4900
       });
 
-      // Coil-over shock tower (scales in Y as wheel moves up/down)
       const springNode = new VehicleNode(`susp_f_spring_${id}`);
-      springNode.setPosition(side * 0.56, 0.53, zFront);
+      springNode.setPosition(side * 0.58, 0.59, zFront);
       vehicle.chassisNode.addChild(springNode);
       vehicle.createPart({
         name: `coil_f_${id}`,
@@ -86,16 +85,15 @@ export class FrontDoubleWishbone {
         maxDistSq: 2500
       });
 
-      // CV Drive Halfshaft
       const shaftPivot = new VehicleNode(`susp_f_shaft_${id}`);
-      shaftPivot.setPosition(side * 0.14, 0.36, zFront);
+      shaftPivot.setPosition(side * 0.14, 0.42, zFront);
       vehicle.chassisNode.addChild(shaftPivot);
       vehicle.createPart({
         name: `halfshaft_${id}`,
         parentNode: shaftPivot,
-        geometry: cache.getGeometry(`lc200_halfshaft_${side}`, () => MeshBuilder.cylinder('x', 0.018, 0.018, 0.58, 10)),
+        geometry: cache.getGeometry(`lc200_halfshaft_${side}`, () => MeshBuilder.cylinder('x', 0.018, 0.018, 0.64, 10)),
         material: steel,
-        position: [side * 0.29, 0, 0],
+        position: [side * 0.32, 0, 0],
         lod: 'detail',
         maxDistSq: 2500
       });

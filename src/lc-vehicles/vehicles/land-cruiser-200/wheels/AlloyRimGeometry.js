@@ -8,39 +8,39 @@ import { MeshBuilder } from '../../../core/MeshBuilder.js';
  */
 export class AlloyRimGeometry {
   static buildRimFace(spec) {
-    const rRim = spec.wheels.rimRadius; // 0.254m
-    const halfW = spec.wheels.sectionWidth * 0.44;
+    const rRim = spec.wheels.visualRimRadius ?? spec.wheels.rimRadius;
+    const halfW = (spec.wheels.visualSectionWidth ?? spec.wheels.sectionWidth) * 0.44;
     const parts = [];
 
     // Outer stepped lip flange (lathe around X)
     parts.push(
       MeshBuilder.latheX([
-        [halfW - 0.032, rRim - 0.022],
+        [halfW - 0.034, rRim - 0.024],
         [halfW + 0.008, rRim - 0.015],
         [halfW + 0.012, rRim + 0.004],
         [halfW - 0.008, rRim + 0.006],
-        [halfW - 0.036, rRim - 0.018]
+        [halfW - 0.038, rRim - 0.018]
       ], 32, false, true)
     );
 
     // Center hub boss
     parts.push(
-      MeshBuilder.cylinder('x', 0.072, 0.068, 0.055, 20, true, [halfW - 0.022, 0, 0])
+      MeshBuilder.cylinder('x', 0.078, 0.072, 0.056, 20, true, [halfW - 0.022, 0, 0])
     );
 
-    // 5 Twin V-spokes radiating from center hub to outer lip (10 sculpted spoke arms)
-    const spokeGroups = 5;
+    // 6 Twin split-spokes radiating from center hub to outer lip (like reference LC300 alloy wheel)
+    const spokeGroups = 6;
     for (let i = 0; i < spokeGroups; i++) {
       const baseAngle = (i * Math.PI * 2) / spokeGroups;
-      for (const offsetRad of [-0.145, 0.145]) {
-        const a = baseAngle + offsetRad * 0.65;
-        const rMid = (0.066 + (rRim - 0.022)) * 0.5;
-        const spokeLen = (rRim - 0.022) - 0.064;
-        const raw = MeshBuilder.chamferedPrism(0.014, spokeLen * 0.5, 0.016, 0.004);
+      for (const offsetRad of [-0.125, 0.125]) {
+        const a = baseAngle + offsetRad * 0.68;
+        const rMid = (0.070 + (rRim - 0.022)) * 0.5;
+        const spokeLen = (rRim - 0.022) - 0.068;
+        const raw = MeshBuilder.chamferedPrism(0.014, spokeLen * 0.5, 0.015, 0.004);
         parts.push(
           MeshBuilder.transformGeometry(
             raw,
-            [halfW - 0.016, Math.cos(a) * rMid, Math.sin(a) * rMid],
+            [halfW - 0.015, Math.cos(a) * rMid, Math.sin(a) * rMid],
             [a, 0, -0.09],
             [1, 1, 1]
           )
@@ -52,8 +52,8 @@ export class AlloyRimGeometry {
   }
 
   static buildInnerBarrel(spec) {
-    const rRim = spec.wheels.rimRadius;
-    const halfW = spec.wheels.sectionWidth * 0.43;
+    const rRim = spec.wheels.visualRimRadius ?? spec.wheels.rimRadius;
+    const halfW = (spec.wheels.visualSectionWidth ?? spec.wheels.sectionWidth) * 0.43;
     return MeshBuilder.latheX([
       [-halfW, rRim - 0.004],
       [-halfW + 0.02, rRim - 0.024],
@@ -65,8 +65,8 @@ export class AlloyRimGeometry {
   }
 
   static buildHardware(spec) {
-    const halfW = spec.wheels.sectionWidth * 0.44;
-    const rRim = spec.wheels.rimRadius;
+    const halfW = (spec.wheels.visualSectionWidth ?? spec.wheels.sectionWidth) * 0.44;
+    const rRim = spec.wheels.visualRimRadius ?? spec.wheels.rimRadius;
     const parts = [];
 
     // 5 chrome lug nuts on 5x150mm PCD circle

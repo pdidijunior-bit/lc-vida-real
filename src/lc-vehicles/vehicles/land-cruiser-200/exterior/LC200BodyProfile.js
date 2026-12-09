@@ -1,38 +1,39 @@
 /**
- * Shared parametric cross-section curves for the 1:1 Toyota Land Cruiser 200 V8.
- * Guarantees millimeter-exact continuity between fenders, doors, pillars, roof, bumpers, and glass.
- * Dimensions: L = 4.950m (Z: -2.475..+2.475), W = 1.980m (X: -0.990..+0.990), H = 1.880m (roof).
+ * Shared parametric cross-section curves for the bold full-size Land Cruiser SUV.
+ * Guarantees millimeter-exact watertight continuity between fenders, doors, pillars, roof, bumpers, and glass.
+ * Visual Envelope: L = 5.10m (Z: -2.54..+2.56), W = 2.08m (X: -1.04..+1.04), H = 2.04m (roof crown) / 2.09m (rails).
+ * Raised SUV Clearance: sill Y = 0.44m, beltline Y = 1.36m, roof cantrail Y = 1.98m, wheel arch R = 0.545m around Y = 0.448m.
  */
 export const LC200BodyProfile = {
-  // Lower side body outer X coordinate (|X|) for Y in [0.34, 1.25]
+  // Lower side body outer X coordinate (|X|) for Y in [0.44, 1.36]
   lowerSideX(y, z) {
-    const t = Math.max(0, Math.min(1, (y - 0.34) / 0.905));
-    // Muscular curved body barrel: sill 0.922 -> mid-door crown 0.960 -> shoulder beltline 0.918
-    let x = 0.922 + Math.sin(t * Math.PI) * 0.038 - t * 0.004;
+    const t = Math.max(0, Math.min(1, (y - 0.44) / 0.92));
+    // Muscular curved body barrel: sill 0.978 -> mid-door crown 1.028 -> shoulder beltline 0.975
+    let x = 0.978 + Math.sin(t * Math.PI) * 0.050 - t * 0.003;
 
-    // Gentle nose plan-view wrap forward of Z = +1.70
-    if (z > 1.70) {
-      const kf = Math.min(1, (z - 1.70) / 0.775);
+    // Smooth nose plan-view wrap forward of Z = +1.76
+    if (z > 1.76) {
+      const kf = Math.min(1, (z - 1.76) / 0.78);
       x -= kf * kf * 0.145;
     }
-    // Gentle rear quarter plan-view wrap aft of Z = -1.92
-    if (z < -1.92) {
-      const kr = Math.min(1, (-1.92 - z) / 0.555);
+    // Smooth rear quarter plan-view wrap aft of Z = -1.96
+    if (z < -1.96) {
+      const kr = Math.min(1, (-1.96 - z) / 0.54);
       x -= kr * kr * 0.095;
     }
     return x;
   },
 
-  // Greenhouse / pillar / window outer X coordinate (|X|) for Y in [1.245, 1.845]
+  // Greenhouse / pillar / window outer X coordinate (|X|) for Y in [1.36, 1.98]
   upperSideX(y, z) {
-    const t = Math.max(0, Math.min(1, (y - 1.245) / 0.60));
-    let x = 0.918 - t * 0.132 + Math.sin(t * Math.PI) * 0.014;
-    if (z > 0.45) {
-      const ka = Math.min(1, (z - 0.45) / 0.50);
+    const t = Math.max(0, Math.min(1, (y - 1.36) / 0.62));
+    let x = 0.975 - t * 0.138 + Math.sin(t * Math.PI) * 0.014;
+    if (z > 0.46) {
+      const ka = Math.min(1, (z - 0.46) / 0.52);
       x -= ka * 0.012;
     }
-    if (z < -1.92) {
-      const kd = Math.min(1, (-1.92 - z) / 0.44);
+    if (z < -1.96) {
+      const kd = Math.min(1, (-1.96 - z) / 0.46);
       x -= kd * kd * 0.055;
     }
     return x;
@@ -41,27 +42,27 @@ export const LC200BodyProfile = {
   // Beltline / shoulder crease Y height along Z
   beltY(z) {
     if (z <= 0.94) {
-      // Subtle upward kick behind C-pillar
-      if (z < -1.80) {
-        return 1.245 + ((-1.80 - z) / 0.56) * 0.018;
+      // Subtle upward kick at rear quarter window (matching modern LC300 reference)
+      if (z < -1.82) {
+        return 1.36 + ((-1.82 - z) / 0.60) * 0.022;
       }
-      return 1.245;
+      return 1.36;
     }
-    // Front fender crown slopes cleanly from 1.245 at cowl (0.94) to 1.075 at headlamp nose (2.36)
-    const k = Math.max(0, Math.min(1, (z - 0.94) / 1.42));
-    return 1.245 - k * k * 0.04 - k * 0.13;
+    // Muscular front fender shoulder slopes smoothly from 1.36 at cowl (0.94) to 1.225 at headlamp nose (2.42)
+    const k = Math.max(0, Math.min(1, (z - 0.94) / 1.48));
+    return 1.36 - k * k * 0.035 - k * 0.10;
   },
 
-  // Roofline outer cantrail Y height along Z (-2.28..+0.48)
+  // Roofline outer cantrail Y height along Z (-2.38..+0.50)
   roofEdgeY(z) {
-    if (z > 0.10) {
-      const k = Math.min(1, (z - 0.10) / 0.38);
-      return 1.845 - k * k * 0.012;
+    if (z > 0.12) {
+      const k = Math.min(1, (z - 0.12) / 0.38);
+      return 1.98 - k * k * 0.014;
     }
-    if (z < -1.90) {
-      const k = Math.min(1, (-1.90 - z) / 0.38);
-      return 1.845 - k * k * 0.020;
+    if (z < -1.95) {
+      const k = Math.min(1, (-1.95 - z) / 0.43);
+      return 1.98 - k * k * 0.022;
     }
-    return 1.845;
+    return 1.98;
   }
 };

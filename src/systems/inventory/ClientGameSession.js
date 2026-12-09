@@ -304,15 +304,17 @@ export class ClientGameSession {
     const foot = playerController.getFootPosition?.() ?? [0, 0, 0];
     const vehicle = vehicleController.vehicle;
     const center = vehicle.root.localToWorldPoint([0, 0.9, 0], this._scratchCenter);
-    const trunkPt = vehicle.root.localToWorldPoint([0, 0.9, -2.52], this._scratchTrunk);
+    const trunkPt = vehicle.root.localToWorldPoint([0, 0.9, -2.35], this._scratchTrunk);
 
     const distCenter = Math.hypot(foot[0] - center[0], foot[2] - center[2]);
     const distTrunk = Math.hypot(foot[0] - trunkPt[0], foot[2] - trunkPt[2]);
     const nearDriver = vehicleController.interactions?.isDriverEntryAvailable?.(foot, 3.4) ?? false;
 
     const closures = vehicleController.interactions?.closures;
-    const upperOpen = (closures?.tailgateUpper?.angle ?? 0) > 0.35 || (closures?.tailgateUpper?.target ?? 0) > 0.35;
-    const lowerOpen = (closures?.tailgateLower?.angle ?? 0) > 0.35 || (closures?.tailgateLower?.target ?? 0) > 0.35;
+    const upper = closures?.tailgateUpper;
+    const lower = closures?.tailgateLower;
+    const upperOpen = Boolean(upper && (upper.state === 'open' || upper.state === 'opening' || (upper.progress ?? 0) > 0.25));
+    const lowerOpen = Boolean(lower && (lower.state === 'open' || lower.state === 'opening' || (lower.progress ?? 0) > 0.25));
     const tailgateOpen = Boolean(upperOpen || lowerOpen);
 
     const outsideVehicle = vehicleController.characterAdapter?.state === 'on_foot';

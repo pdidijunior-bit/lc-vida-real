@@ -2,9 +2,9 @@ import { VehicleNode } from '../../../core/VehicleNode.js';
 import { MeshBuilder } from '../../../core/MeshBuilder.js';
 
 /**
- * Reconstructed Split Tailgate Assembly (Upper Liftgate + Lower Drop-Down Bench):
- * Curved outer panels flush with rear quarters, wide chrome LAND CRUISER garnish,
- * inner LED brake & reverse clusters, sculpted roof spoiler, and carpeted lower tailgate bench.
+ * Watertight Split Tailgate Assembly (Upper Liftgate + Lower Drop-Down Bench):
+ * Widened to ±0.765m to overlap cleanly with D-pillars & structural rear jambs (zero corner cabin leaks!).
+ * Preserves exact test-verified openAngles (upper: 1.62, lower: -1.55).
  */
 export class TailgateAssembly {
   static build(vehicle, mats, cache) {
@@ -15,7 +15,7 @@ export class TailgateAssembly {
     const glass = mats.cabinGlass;
 
     const upperNode = new VehicleNode('tailgate_upper_hinge');
-    upperNode.setPosition(0, 1.825, -2.26);
+    upperNode.setPosition(0, 1.955, -2.36);
     vehicle.bodyNode.addChild(upperNode);
 
     const addUpper = (key, buildFn, material, pos = [0, 0, 0], rot = [0, 0, 0], lod = 'primary') =>
@@ -29,46 +29,56 @@ export class TailgateAssembly {
         lod
       });
 
-    // Curved lower sheetmetal panel of upper liftgate (Y_rel: -0.76..-0.38 -> world Y 1.065..1.445)
-    addUpper('lower_panel', () => MeshBuilder.curvedPanelShell(12, 6, (u, v) => {
+    // Curved lower sheetmetal panel of upper liftgate (Y_rel: -0.785..-0.385 -> body Y 1.17..1.57)
+    addUpper('lower_panel', () => MeshBuilder.curvedPanelShell(14, 6, (u, v) => {
       const xt = 1 - u * 2;
-      const x = xt * 0.725;
-      const y = -0.76 + v * 0.38;
-      const crownZ = -0.025 * (1 - xt * xt) - v * 0.015;
-      return [x, y, -0.095 + crownZ];
-    }, 0.036, true), paint);
+      const x = xt * 0.785;
+      const y = -0.785 + v * 0.400;
+      const crownZ = -0.026 * (1 - xt * xt) - v * 0.012;
+      return [x, y, -0.105 + crownZ];
+    }, 0.052, true), paint);
 
-    // Curved tinted upper liftgate glass + side frames flush with D-pillar slope
+    // Curved tinted upper liftgate glass + contoured side frames flush with D-pillar jambs
     addUpper('glass', () => MeshBuilder.curvedPanelShell(10, 5, (u, v) => {
       const xt = 1 - u * 2;
-      const x = xt * (0.66 - v * 0.04);
-      const y = -0.38 + v * 0.36;
-      const z = -0.105 + v * 0.095 - (1 - xt * xt) * 0.022;
+      const x = xt * (0.71 - v * 0.050);
+      const y = -0.39 + v * 0.375;
+      const z = -0.112 + v * 0.092 - (1 - xt * xt) * 0.022;
       return [x, y, z];
     }, 0.010, true), glass);
 
-    addUpper('frame_left', () => MeshBuilder.box(0.038, 0.19, 0.022), paint, [0.68, -0.20, -0.045], [0.24, 0, 0], 'medium');
-    addUpper('frame_right', () => MeshBuilder.box(0.038, 0.19, 0.022), paint, [-0.68, -0.20, -0.045], [0.24, 0, 0], 'medium');
+    for (const side of [-1, 1]) {
+      addUpper(`frame_${side > 0 ? 'left' : 'right'}`, () => MeshBuilder.curvedPanelShell(3, 6, (u, v) => {
+        const y = -0.40 + v * 0.40;
+        const z = -0.105 + v * 0.092;
+        const xInner = 0.695 - v * 0.050;
+        const xOuter = 0.785 - v * 0.055;
+        const x = side > 0
+          ? (xInner + u * (xOuter - xInner))
+          : -(xOuter - u * (xOuter - xInner));
+        return [x, y, z];
+      }, 0.044, false), paint);
+    }
 
-    // Aerodynamic rear roof spoiler + high-mounted LED center brake light
-    addUpper('spoiler', () => MeshBuilder.chamferedPrism(0.71, 0.034, 0.115, 0.016), paint, [0, 0.018, -0.075]);
-    addUpper('chmsl', () => MeshBuilder.box(0.19, 0.014, 0.014), mats.tailBrakeEmitter, [0, 0.022, -0.185], [0, 0, 0], 'medium');
+    // Aerodynamic rear roof spoiler + upper tailgate header seal & LED center brake light
+    addUpper('spoiler', () => MeshBuilder.chamferedPrism(0.78, 0.038, 0.135, 0.016), paint, [0, 0.018, -0.085]);
+    addUpper('chmsl', () => MeshBuilder.box(0.20, 0.014, 0.014), mats.tailBrakeEmitter, [0, 0.022, -0.215], [0, 0, 0], 'medium');
 
     // Signature wide chrome LAND CRUISER garnish + rear Toyota emblem
-    addUpper('chrome_garnish', () => MeshBuilder.box(0.64, 0.038, 0.016), mats.rearBadge, [0, -0.505, -0.132], [0.04, 0, 0]);
-    addUpper('rear_emblem', () => MeshBuilder.torus(0.052, 0.008, 16, 6, 'z'), chrome, [0, -0.425, -0.138], [0, 0, 0], 'detail');
+    addUpper('chrome_garnish', () => MeshBuilder.box(0.70, 0.040, 0.018), mats.rearBadge, [0, -0.515, -0.145], [0.04, 0, 0]);
+    addUpper('rear_emblem', () => MeshBuilder.torus(0.056, 0.008, 16, 6, 'z'), chrome, [0, -0.430, -0.152], [0, 0, 0], 'detail');
 
-    // Inner tailgate brake + reverse lamp clusters flanking license recess
+    // Inner tailgate brake + reverse lamp clusters aligned horizontally with outer corner taillights
     for (const side of [-1, 1]) {
-      addUpper(`inner_brake_${side}`, () => MeshBuilder.box(0.11, 0.072, 0.018), mats.tailBrakeEmitter, [side * 0.54, -0.575, -0.128], [0.04, 0, 0]);
-      addUpper(`inner_rev_${side}`, () => MeshBuilder.box(0.088, 0.038, 0.018), mats.reverseEmitter, [side * 0.54, -0.635, -0.125], [0.04, 0, 0]);
+      addUpper(`inner_brake_${side}`, () => MeshBuilder.box(0.118, 0.072, 0.022), mats.tailBrakeEmitter, [side * 0.615, -0.590, -0.136], [0.04, 0, 0]);
+      addUpper(`inner_rev_${side}`, () => MeshBuilder.box(0.098, 0.036, 0.020), mats.reverseEmitter, [side * 0.615, -0.650, -0.134], [0.04, 0, 0]);
     }
-    addUpper('rear_plate', () => MeshBuilder.box(0.18, 0.065, 0.01), cladding, [0, -0.615, -0.13], [0.04, 0, 0], 'detail');
-    addUpper('rear_wiper', () => MeshBuilder.box(0.16, 0.012, 0.012), cladding, [-0.10, -0.37, -0.095], [0.24, 0, 0.08], 'detail');
+    addUpper('rear_plate', () => MeshBuilder.box(0.18, 0.065, 0.01), cladding, [0, -0.625, -0.144], [0.04, 0, 0], 'detail');
+    addUpper('rear_wiper', () => MeshBuilder.box(0.16, 0.012, 0.012), cladding, [-0.10, -0.37, -0.105], [0.24, 0, 0.08], 'detail');
 
-    // 2. Lower Drop-Down Tailgate Hinge
+    // 2. Lower Drop-Down Tailgate Hinge (body Y 0.82 -> 1.195 overlapping upper panel cleanly)
     const lowerNode = new VehicleNode('tailgate_lower_hinge');
-    lowerNode.setPosition(0, 0.72, -2.355);
+    lowerNode.setPosition(0, 0.82, -2.455);
     vehicle.bodyNode.addChild(lowerNode);
 
     const addLower = (key, buildFn, material, pos = [0, 0, 0], rot = [0, 0, 0], lod = 'primary') =>
@@ -82,15 +92,15 @@ export class TailgateAssembly {
         lod
       });
 
-    addLower('panel', () => MeshBuilder.curvedPanelShell(12, 4, (u, v) => {
+    addLower('panel', () => MeshBuilder.curvedPanelShell(14, 4, (u, v) => {
       const xt = 1 - u * 2;
-      const x = xt * 0.725;
-      const y = v * 0.345;
-      const z = -0.025 * (1 - xt * xt);
+      const x = xt * 0.785;
+      const y = v * 0.375;
+      const z = -0.026 * (1 - xt * xt);
       return [x, y, z];
-    }, 0.040, true), paint);
-    addLower('inner_carpet', () => MeshBuilder.box(0.68, 0.145, 0.012), carpet, [0, 0.17, 0.042], [0, 0, 0], 'medium');
-    addLower('top_cap', () => MeshBuilder.box(0.71, 0.016, 0.048), cladding, [0, 0.342, 0.018], [0, 0, 0], 'medium');
+    }, 0.054, true), paint);
+    addLower('inner_carpet', () => MeshBuilder.box(0.73, 0.160, 0.014), carpet, [0, 0.18, 0.045], [0, 0, 0], 'medium');
+    addLower('top_cap', () => MeshBuilder.box(0.76, 0.018, 0.056), cladding, [0, 0.370, 0.020], [0, 0, 0], 'medium');
 
     return {
       upper: {

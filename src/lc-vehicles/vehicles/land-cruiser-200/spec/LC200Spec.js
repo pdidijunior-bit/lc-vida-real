@@ -31,23 +31,39 @@ export const LC200_SPEC = Object.freeze({
   }),
 
   wheels: Object.freeze({
-    tireSpec: '285/50R20 112V TUBELESS RADIAL M+S',
+    tireSpec: '285/55R22 114V TUBELESS RADIAL M+S',
     sectionWidth: 0.285,
-    rimDiameter: 0.508, // 20 inches
+    rimDiameter: 0.508, // Nominal 20 inches
     rimRadius: 0.254,
     sidewallHeight: 0.1425,
     outerRadius: 0.3965,
     outerDiameter: 0.793,
+    // Upgraded full-size rugged SUV wheel & tire stance
+    visualSectionWidth: 0.308,
+    visualRimRadius: 0.280,     // 22-inch luxury SUV alloy rim
+    visualOuterRadius: 0.448,   // 89.6 cm tall chunky all-terrain SUV tire
     wheelMassKg: 34,
-    brakeRotorRadiusFront: 0.177, // 354mm ventilated front discs
-    brakeRotorRadiusRear: 0.172   // 345mm ventilated rear discs
+    brakeRotorRadiusFront: 0.195,
+    brakeRotorRadiusRear: 0.186
+  }),
+
+  visualDimensions: Object.freeze({
+    length: 5.10,
+    width: 2.08,
+    height: 2.04,
+    roofRailsTop: 2.09,
+    sillHeight: 0.44,
+    runningBoardY: 0.365,
+    floorY: 0.56,
+    archRadius: 0.545,
+    yAxle: 0.448
   }),
 
   massAndInertia: Object.freeze({
     curbMassKg: 2640,
     driverMassKg: 75,
-    centerOfMassLocal: [0, 0.74, 0.06], // Slightly forward bias ~52/48 F/R, realistic ladder-frame SUV CoM
-    inertiaDiagonal: [1720, 5650, 5200], // [Ixx pitch, Iyy yaw, Izz roll] kg*m^2
+    centerOfMassLocal: [0, 0.78, 0.06],
+    inertiaDiagonal: [1720, 5650, 5200],
     dragCoefficient: 0.38,
     frontalArea: 3.18
   }),
@@ -78,7 +94,7 @@ export const LC200_SPEC = Object.freeze({
     transferHigh: 1.000,
     transferLow: 2.618,
     torqueConverterStallRatio: 1.95,
-    shiftDurationSec: 0.26
+    shiftDurationSec: 0.24
   }),
 
   drivetrain: Object.freeze({
@@ -93,41 +109,41 @@ export const LC200_SPEC = Object.freeze({
     frontType: 'Independent Double-Wishbone Coil-Over',
     rearType: '4-Link Rigid Axle + Panhard Rod Coil Springs',
     restCompression: 0.095,
-    maxTravel: 0.230,
-    frontSpringK: 71000, // N/m per front corner (~52% weight share at 0.095m static sag)
-    rearSpringK: 65500,  // N/m per rear corner (~48% weight share at 0.095m static sag)
-    frontDamperBump: 4800,
-    frontDamperRebound: 6400,
-    rearDamperBump: 4400,
-    rearDamperRebound: 5900,
-    frontAntiRollK: 18500,
-    rearAntiRollK: 13200
+    maxTravel: 0.240,
+    frontSpringK: 72000,
+    rearSpringK: 66500,
+    frontDamperBump: 4900,
+    frontDamperRebound: 6500,
+    rearDamperBump: 4500,
+    rearDamperRebound: 6000,
+    frontAntiRollK: 20500,
+    rearAntiRollK: 15000
   }),
 
   steering: Object.freeze({
-    maxInnerSteerRad: 0.61, // ~35 deg inner front wheel -> ~11.8 m turning circle
-    lockToLockTurns: 3.2,
-    maxSteeringWheelRad: (3.2 * Math.PI), // 1.6 turns each way (~576 deg)
-    ackermannFactor: 0.85,
-    speedSensitivityGain: 0.016
+    maxInnerSteerRad: 0.68, // ~39 deg inner front wheel for crisp urban turning
+    lockToLockTurns: 3.0,
+    maxSteeringWheelRad: (3.0 * Math.PI),
+    ackermannFactor: 0.88,
+    speedSensitivityGain: 0.012
   }),
 
   brakes: Object.freeze({
-    maxTotalBrakeForceN: 28500,
-    frontBias: 0.64,
-    rearBias: 0.36,
-    parkingBrakeForceN: 12000,
-    absSlipThreshold: 0.16
+    maxTotalBrakeForceN: 46500, // High-performance 6-piston ventilated SUV discs
+    frontBias: 0.65,
+    rearBias: 0.35,
+    parkingBrakeForceN: 16500,
+    absSlipThreshold: 0.19
   }),
 
   interiorAndSeats: Object.freeze({
-    driverSeatBase: [0.43, 0.72, 0.04],   // Driver H-point / cushion reference (LHD +X)
-    passengerSeatBase: [-0.43, 0.72, 0.04],
-    steeringWheelPos: [0.43, 1.12, 0.56],
-    steeringColumnTiltRad: -0.38,
-    entryStandOffsetLeft: [1.34, 0, 0.08], // Ground stand point beside driver door
-    entryStandOffsetRight: [-1.34, 0, 0.08],
-    driverEyeLocal: [0.43, 1.38, -0.02]
+    driverSeatBase: [0.46, 0.88, 0.04],   // Tall commanding SUV H-point (LHD +X)
+    passengerSeatBase: [-0.46, 0.88, 0.04],
+    steeringWheelPos: [0.46, 1.24, 0.56],
+    steeringColumnTiltRad: -0.36,
+    entryStandOffsetLeft: [1.44, 0, 0.08], // Ground stand point beside raised SUV running board
+    entryStandOffsetRight: [-1.44, 0, 0.08],
+    driverEyeLocal: [0.46, 1.54, -0.02]
   }),
 
   performanceProfile: Object.freeze({
@@ -139,5 +155,5 @@ export const LC200_SPEC = Object.freeze({
     aeroDragScale: 0.36
   }),
 
-  cullRadius: 3.6
+  cullRadius: 3.9
 });

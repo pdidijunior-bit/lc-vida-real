@@ -45,6 +45,8 @@ export class VehicleController {
     );
     this.cameraRig = new VehicleCameraRig(vehicle, this.physics, this.characterAdapter);
     this._lastOccupancy = VEHICLE_OCCUPANCY_STATES.ON_FOOT;
+    this.onIgnitionNeeded = options.onIgnitionNeeded ?? null;
+    this._ignitionWarnCooldown = 0;
 
     // Ensure walking player cannot pass through the closed SUV, disabled during entry/driving/exit
     this.physics.setPlayerExclusion(
@@ -282,6 +284,19 @@ export class VehicleController {
       handbrake: Boolean(cmd.jump) // Spacebar acts as handbrake inside cabin
     });
 
+    if (
+      this.characterAdapter.state === 'seated' &&
+      this.vehicle.powertrain.engine.state === 'off' &&
+      this.isAuthorized() &&
+      !this.isLocked() &&
+      (throttle > 0.2 || brake > 0.2) &&
+      this._ignitionWarnCooldown <= 0
+    ) {
+      this._ignitionWarnCooldown = 3.2;
+      this.audioEngine?.playStarterFault?.();
+      this.onIgnitionNeeded?.();
+    }
+
     return true;
   }
 
@@ -302,6 +317,9 @@ export class VehicleController {
   }
 
   updateFrame(dt, effects = null) {
+    if (this._ignitionWarnCooldown > 0) {
+      this._ignitionWarnCooldown = Math.max(0, this._ignitionWarnCooldown - dt);
+    }
     this.interactions.update(dt, this.physics.state.speedMps);
     this.vehicle.syncVisualState(dt, this.physics.state);
     this.characterAdapter.update(dt);

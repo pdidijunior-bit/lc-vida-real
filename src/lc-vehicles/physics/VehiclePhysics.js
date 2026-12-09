@@ -50,6 +50,7 @@ export class VehiclePhysics {
       wheelAngularVel: { FL: 0, FR: 0, RL: 0, RR: 0 },
       wheelAngles: { FL: 0, FR: 0, RL: 0, RR: 0 },
       wheelSlips: { FL: 0, FR: 0, RL: 0, RR: 0 },
+      wheelLongSlips: { FL: 0, FR: 0, RL: 0, RR: 0 },
       wheelTravels: this.suspension.wheelTravels,
       collisionHits: 0
     };
@@ -72,10 +73,12 @@ export class VehiclePhysics {
     this._terrainPitch = 0;
     this._terrainRoll = 0;
     this._impactCooldown = 0;
+    this._trcFactors = { FL: 1, FR: 1, RL: 1, RR: 1 };
+    const bodyDim = this.spec.visualDimensions ?? this.spec.dimensions;
     this._bodyHalfExtents = [
-      this.spec.dimensions.width * 0.49,
-      this.spec.dimensions.height * 0.48,
-      this.spec.dimensions.length * 0.49
+      bodyDim.width * 0.49,
+      bodyDim.height * 0.48,
+      bodyDim.length * 0.49
     ];
 
     if (options.drivingMode) {
@@ -157,6 +160,7 @@ export class VehiclePhysics {
     for (const id of ['FL', 'FR', 'RL', 'RR']) {
       this.state.wheelAngularVel[id] = 0;
       this.state.wheelSlips[id] = 0;
+      this.state.wheelLongSlips[id] = 0;
     }
   }
 
@@ -169,7 +173,7 @@ export class VehiclePhysics {
     s.prevYaw = s.yaw;
 
     const pt = this.vehicle.powertrain;
-    const r = this.spec.wheels.outerRadius;
+    const r = this.spec.wheels.visualOuterRadius ?? this.spec.wheels.outerRadius;
     const gMag = Math.abs(gravity?.[1] ?? 9.81);
 
     // Transform horizontal velocity into vehicle-local coordinates (+Z forward, +X left)
@@ -193,8 +197,8 @@ export class VehiclePhysics {
     const brakeIn = this.controls.active ? this.controls.brake : 0;
     const clutchIn = canOperate ? (this.controls.clutch ?? 0) : 0;
 
-    // Auto-select D or R cleanly without accidentally jumping into reverse while braking to a stop
-    if (canOperate) {
+    // Auto-select D or R cleanly only when engine is running (never auto-start on pedals)
+    if (canOperate && pt.engine.state === 'running') {
       if (brakeIn < 0.05) this._brakingFromForward = false;
       if (throttleIn < 0.05) this._brakingFromReverse = false;
 
@@ -214,9 +218,6 @@ export class VehiclePhysics {
           pt.transmission.setMode('R');
           pt.brakes.setParkingBrake(false);
         }
-      }
-      if ((throttleIn > 0.05 || brakeIn > 0.05) && pt.engine.state === 'off') {
-        pt.engine.startIgnition();
       }
     }
 
@@ -266,19 +267,20 @@ export class VehiclePhysics {
     }
     const brakeTorques = pt.brakes.computeBrakeTorques(dt, serviceBrake, s.wheelSlips, r);
 
-    // Park / hold stability: if parked or held still with brake & negligible speed, lock cleanly to zero creep
+    // Park / hold stability: if parked or held still with brake & low crawl speed, clamp cleanly to zero
     const holdingStill =
-      (pt.transmission.mode === 'P' || pt.brakes.parkingBrake || serviceBrake > 0.4) &&
+      (pt.transmission.mode === 'P' || pt.brakes.parkingBrake || (serviceBrake > 0.42 && driveThrottle < 0.02)) &&
       driveThrottle < 0.02 &&
-      s.speedMps < 0.35;
+      s.speedMps < 0.75;
 
     if (holdingStill) {
-      s.velocity[0] *= Math.max(0, 1 - 24 * dt);
-      s.velocity[2] *= Math.max(0, 1 - 24 * dt);
-      s.yawRate *= Math.max(0, 1 - 20 * dt);
+      s.velocity[0] *= Math.max(0, 1 - 28 * dt);
+      s.velocity[2] *= Math.max(0, 1 - 28 * dt);
+      s.yawRate *= Math.max(0, 1 - 24 * dt);
       for (const id of ['FL', 'FR', 'RL', 'RR']) {
-        s.wheelAngularVel[id] *= Math.max(0, 1 - 24 * dt);
+        s.wheelAngularVel[id] *= Math.max(0, 1 - 28 * dt);
         s.wheelSlips[id] = 0;
+        s.wheelLongSlips[id] = 0;
       }
       this._pendingForceFwd = 0;
       this._pendingForceLat = 0;
@@ -287,7 +289,7 @@ export class VehiclePhysics {
       return;
     }
 
-    // Solve 4-wheel combined-slip tire forces
+    // Solve 4-wheel combined-slip tire forces with 4WD Electronic Traction Control (TRC)
     let totalForceFwd = 0;
     let totalForceLat = 0;
     let totalYawTorque = 0;
@@ -304,10 +306,23 @@ export class VehiclePhysics {
       const vxWheel = hubLat * cw - hubFwd * sw;
       const vzWheel = hubLat * sw + hubFwd * cw;
 
+      let effDriveTorque = driveTorques[id];
+      const prevLongSlip = Math.abs(s.wheelLongSlips[id] ?? 0);
+      if (driveThrottle > 0.02 && !this.controls.handbrake) {
+        if (prevLongSlip > 0.11) {
+          this._trcFactors[id] = Math.max(0.32, this._trcFactors[id] - (prevLongSlip - 0.11) * 12 * dt);
+        } else {
+          this._trcFactors[id] = Math.min(1.0, this._trcFactors[id] + 3.5 * dt);
+        }
+        effDriveTorque *= this._trcFactors[id];
+      } else {
+        this._trcFactors[id] = 1.0;
+      }
+
       const t = this.tireModel.solveWheel(dt, {
         loadN: this.suspension.loadsN[id],
         surfaceProfile: this.suspension.surfaceProfiles[id],
-        driveTorqueNm: driveTorques[id],
+        driveTorqueNm: effDriveTorque,
         brakeTorqueNm: brakeTorques[id],
         vxWheel,
         vzWheel,
@@ -317,6 +332,7 @@ export class VehiclePhysics {
       s.wheelAngularVel[id] = t.angularVel;
       s.wheelAngles[id] = (s.wheelAngles[id] + t.angularVel * dt) % (Math.PI * 200);
       s.wheelSlips[id] = t.totalSlip;
+      s.wheelLongSlips[id] = t.slipRatio;
 
       const fxBody = t.forceLat * cw + t.forceLong * sw;
       const fzBody = -t.forceLat * sw + t.forceLong * cw;
@@ -362,10 +378,13 @@ export class VehiclePhysics {
     s.heaveVel *= Math.max(0, 1 - 8.5 * dt);
     s.chassisHeave = Math.max(-0.14, Math.min(0.18, s.chassisHeave + s.heaveVel * dt));
 
-    // Yaw rate integration with high-speed stability damping
+    // Yaw rate integration with progressive steering-aware stability damping
     const yawAcc = (this._pendingYawTorque ?? 0) / this.inertiaY;
     s.yawRate += yawAcc * dt;
-    s.yawRate *= Math.max(0, 1 - (1.8 + s.speedMps * 0.08) * dt);
+    const steeringActive = Math.abs(this.vehicle?.powertrain?.steering?.steerInput ?? 0) > 0.06;
+    const yawDamp = steeringActive ? (0.42 + s.speedMps * 0.012) : (1.5 + s.speedMps * 0.035);
+    s.yawRate *= Math.max(0, 1 - yawDamp * dt);
+    s.yawRate = Math.max(-2.1, Math.min(2.1, s.yawRate));
     s.yaw += s.yawRate * dt;
 
     // Terrain-coupled + Weight-Transfer Pitch & Roll dynamics

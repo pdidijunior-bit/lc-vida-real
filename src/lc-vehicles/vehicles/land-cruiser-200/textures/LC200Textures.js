@@ -48,13 +48,13 @@ export class LC200Textures {
         const c = createCanvas(256, 256);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#f2f1ec';
+        ctx.fillStyle = '#0f1216';
         ctx.fillRect(0, 0, 256, 256);
-        for (let i = 0; i < 2600; i++) {
+        for (let i = 0; i < 2800; i++) {
           const x = (i * 73) % 256;
           const y = (i * 139) % 256;
-          const v = 236 + ((i * 17) % 19);
-          ctx.fillStyle = `rgb(${v},${v},${v - 2})`;
+          const v = 20 + ((i * 17) % 28);
+          ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
           ctx.fillRect(x, y, 1, 1);
         }
         return uploadTexture(gl, c, true);
@@ -65,20 +65,18 @@ export class LC200Textures {
         if (!c) return null;
         const ctx = c.getContext('2d');
         const cx = 256, cy = 256;
-        ctx.fillStyle = '#1d1f22';
+        ctx.fillStyle = '#1b1d20';
         ctx.fillRect(0, 0, 512, 512);
 
-        // Concentric molded sidewall ribs
         const rings = [242, 232, 212, 184, 174];
         for (const r of rings) {
-          ctx.strokeStyle = r === 212 ? '#292c30' : '#141618';
+          ctx.strokeStyle = r === 212 ? '#2b2e33' : '#131518';
           ctx.lineWidth = r === 212 ? 3 : 2;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.stroke();
         }
-        // Subtle radial sidewall cooling fins
-        ctx.strokeStyle = '#25282c';
+        ctx.strokeStyle = '#24272b';
         ctx.lineWidth = 1.5;
         for (let i = 0; i < 48; i++) {
           const a = (i * Math.PI * 2) / 48;
@@ -88,8 +86,7 @@ export class LC200Textures {
           ctx.stroke();
         }
 
-        // Authentic curved sidewall markings (no invented brands)
-        drawCurvedArcText(ctx, '285/50R20  112V  M+S', cx, cy, 198, -Math.PI * 0.72, 0.045, 'bold 16px sans-serif', '#8e949d');
+        drawCurvedArcText(ctx, '285/55R22  114V  M+S', cx, cy, 198, -Math.PI * 0.72, 0.045, 'bold 16px sans-serif', '#9197a0');
         drawCurvedArcText(ctx, 'TUBELESS  RADIAL', cx, cy, 198, Math.PI * 0.14, 0.045, 'bold 15px sans-serif', '#7f858d');
         drawCurvedArcText(ctx, 'ALL-TERRAIN 4X4', cx, cy, 198, Math.PI * 0.72, 0.044, 'bold 14px sans-serif', '#737981');
         drawCurvedArcText(ctx, 'STEEL BELTED', cx, cy, 198, -Math.PI * 0.25, 0.044, 'bold 14px sans-serif', '#737981');
@@ -102,12 +99,10 @@ export class LC200Textures {
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#1b1d20';
         ctx.fillRect(0, 0, 256, 256);
-        // 4 deep circumferential water grooves
         ctx.fillStyle = '#0e1012';
         for (const gx of [48, 98, 152, 202]) {
           ctx.fillRect(gx, 0, 10, 256);
         }
-        // Lateral sipes & shoulder lugs
         for (let y = 0; y < 256; y += 24) {
           ctx.fillStyle = '#26292d';
           ctx.fillRect(8, y + 3, 34, 14);
@@ -134,7 +129,6 @@ export class LC200Textures {
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.stroke();
         }
-        // Cross-drilled ventilation holes
         ctx.fillStyle = '#24272b';
         for (let arm = 0; arm < 16; arm++) {
           const baseA = (arm * Math.PI * 2) / 16;
@@ -153,11 +147,11 @@ export class LC200Textures {
         const c = createCanvas(256, 256);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#382a20';
+        ctx.fillStyle = '#3a271c';
         ctx.fillRect(0, 0, 256, 256);
         for (let y = 0; y < 256; y += 8) {
           for (let x = 0; x < 256; x += 8) {
-            ctx.fillStyle = ((x + y) % 16 === 0) ? '#2f2219' : '#403025';
+            ctx.fillStyle = ((x + y) % 16 === 0) ? '#2b1c14' : '#473024';
             ctx.fillRect(x + 2, y + 2, 2, 2);
           }
         }
@@ -168,10 +162,10 @@ export class LC200Textures {
         const c = createCanvas(256, 128);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#472312';
+        ctx.fillStyle = '#3e1d0f';
         ctx.fillRect(0, 0, 256, 128);
         for (let i = 0; i < 42; i++) {
-          ctx.strokeStyle = i % 2 === 0 ? 'rgba(26,10,4,0.45)' : 'rgba(112,56,24,0.35)';
+          ctx.strokeStyle = i % 2 === 0 ? 'rgba(22,8,3,0.5)' : 'rgba(104,50,22,0.38)';
           ctx.lineWidth = 2 + (i % 3);
           ctx.beginPath();
           ctx.moveTo(0, (i * 7) % 128);
@@ -185,16 +179,16 @@ export class LC200Textures {
         const c = createCanvas(512, 256);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#090d14';
+        ctx.fillStyle = '#070b12';
         ctx.fillRect(0, 0, 512, 256);
 
-        const drawDial = (cx, cy, r, maxLabel, step, labels) => {
-          ctx.strokeStyle = '#6da6ff';
-          ctx.lineWidth = 3;
+        const drawDial = (cx, cy, r, maxLabel, labels) => {
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = 3.5;
           ctx.beginPath();
           ctx.arc(cx, cy, r, Math.PI * 0.75, Math.PI * 2.25);
           ctx.stroke();
-          ctx.fillStyle = '#dce7f5';
+          ctx.fillStyle = '#e2e8f0';
           ctx.font = 'bold 13px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -205,37 +199,36 @@ export class LC200Textures {
             const y1 = cy + Math.sin(a) * (r - 12);
             const x2 = cx + Math.cos(a) * r;
             const y2 = cy + Math.sin(a) * r;
-            ctx.strokeStyle = i >= labels.length - 2 && maxLabel === 'RPM' ? '#ef4444' : '#cbd5e1';
-            ctx.lineWidth = 2;
+            ctx.strokeStyle = i >= labels.length - 2 && maxLabel === 'RPM x1000' ? '#ef4444' : '#cbd5e1';
+            ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
             ctx.stroke();
             ctx.fillText(labels[i], cx + Math.cos(a) * (r - 24), cy + Math.sin(a) * (r - 24));
           }
-          ctx.fillStyle = '#8fa4bd';
-          ctx.font = '11px sans-serif';
+          ctx.fillStyle = '#93c5fd';
+          ctx.font = 'bold 11px sans-serif';
           ctx.fillText(maxLabel, cx, cy + 34);
         };
 
-        drawDial(120, 128, 92, 'RPM x1000', 1, ['0', '1', '2', '3', '4', '5', '6', '7']);
-        drawDial(392, 128, 92, 'KM/H', 20, ['0', '20', '40', '60', '80', '100', '120', '140', '160', '180', '200', '220', '240']);
+        drawDial(118, 128, 92, 'RPM x1000', ['0', '1', '2', '3', '4', '5', '6', '7']);
+        drawDial(394, 128, 92, 'KM/H', ['0', '20', '40', '60', '80', '100', '120', '140', '160', '180', '200', '220', '240']);
 
-        // Center MID display box
-        ctx.fillStyle = '#121b2b';
-        ctx.fillRect(222, 62, 68, 132);
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(222, 62, 68, 132);
-        ctx.fillStyle = '#93c5fd';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(220, 56, 72, 144);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(220, 56, 72, 144);
+        ctx.fillStyle = '#7dd3fc';
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('LC200 V8', 256, 86);
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('VX-R V8', 256, 82);
+        ctx.fillStyle = '#f8fafc';
         ctx.font = 'bold 14px sans-serif';
         ctx.fillText('4WD HI', 256, 114);
-        ctx.fillStyle = '#86efac';
-        ctx.fillText('P R N D S', 256, 146);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillText('P R N D S', 256, 148);
         return uploadTexture(gl, c, false);
       }),
 
@@ -243,12 +236,11 @@ export class LC200Textures {
         const c = createCanvas(256, 160);
         if (!c) return null;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#0d1522';
+        ctx.fillStyle = '#09111e';
         ctx.fillRect(0, 0, 256, 160);
-        ctx.strokeStyle = '#2563eb';
+        ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2;
         ctx.strokeRect(8, 8, 240, 144);
-        // Subtle Talatona map grid aesthetic
         ctx.strokeStyle = '#1e3a5f';
         ctx.lineWidth = 1.5;
         for (let g = 32; g < 240; g += 36) {

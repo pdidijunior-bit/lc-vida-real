@@ -37,7 +37,8 @@ export class BrakingSystem {
     this.serviceBrake = Math.max(0, Math.min(1, brakeInput));
     this._absPhase = (this._absPhase + dt * 55) % (Math.PI * 2);
 
-    const totalServiceTorque = this.serviceBrake * this.maxTotalForceN * this.brakeForceScale * wheelRadius;
+    const assist = this.serviceBrake > 0.72 ? 1.18 : 1.0;
+    const totalServiceTorque = this.serviceBrake * assist * this.maxTotalForceN * this.brakeForceScale * wheelRadius;
     const frontPerWheel = (totalServiceTorque * this.frontBias) * 0.5;
     const rearServicePerWheel = (totalServiceTorque * this.rearBias) * 0.5;
     const rearParkPerWheel = this.parkingBrake ? (this.parkingForceN * wheelRadius) * 0.5 : 0;
@@ -46,7 +47,7 @@ export class BrakingSystem {
     const modulate = (torque, slip) => {
       if (this.serviceBrake > 0.1 && Math.abs(slip) > this.absSlipThreshold) {
         absTriggered = true;
-        return torque * (0.72 + 0.28 * (0.5 + 0.5 * Math.sin(this._absPhase)));
+        return torque * (0.84 + 0.16 * (0.5 + 0.5 * Math.sin(this._absPhase)));
       }
       return torque;
     };

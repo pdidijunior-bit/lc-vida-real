@@ -71,13 +71,13 @@ export class CharacterVehicleAdapter {
 
   findSafeExitPoint(out = [0, 0, 0]) {
     const candidates = [
-      { local: [1.36, 0, 0.08], door: 'frontLeft' },
-      { local: [1.44, 0, 0.55], door: 'frontLeft' },
-      { local: [1.44, 0, -0.55], door: 'frontLeft' },
-      { local: [-1.36, 0, 0.08], door: 'frontRight' },
-      { local: [1.38, 0, -0.85], door: 'rearLeft' },
-      { local: [-1.38, 0, -0.85], door: 'rearRight' },
-      { local: [0.0, 0, -3.15], door: 'frontLeft' }
+      { local: [1.44, 0, 0.08], door: 'frontLeft' },
+      { local: [1.50, 0, 0.55], door: 'frontLeft' },
+      { local: [1.50, 0, -0.55], door: 'frontLeft' },
+      { local: [-1.44, 0, 0.08], door: 'frontRight' },
+      { local: [1.44, 0, -0.85], door: 'rearLeft' },
+      { local: [-1.44, 0, -0.85], door: 'rearRight' },
+      { local: [0.0, 0, -3.20], door: 'frontLeft' }
     ];
 
     const pt = [0, 0, 0];
@@ -183,6 +183,7 @@ export class CharacterVehicleAdapter {
     const steerRatio = this.vehicle.powertrain.steering.steerInput; // +1 left, -1 right
     const armShiftL = steerRatio * 0.15;
     const armShiftR = -steerRatio * 0.15;
+    const isCranking = this.vehicle?.powertrain?.engine?.state === 'cranking';
     const throttlePush = this.physics.controls.throttle * 0.12 - this.physics.controls.brake * 0.06;
 
     const blend = this.state === 'entering'
@@ -191,11 +192,11 @@ export class CharacterVehicleAdapter {
         ? Math.max(0, 1 - this._timer / 0.44)
         : 1;
 
-    setBoneRot(bm, 'Pelvis', -0.08 * blend, 0, 0);
-    setBoneRot(bm, 'Spine', -0.10 * blend, 0, 0);
-    setBoneRot(bm, 'Chest', -0.06 * blend, 0, 0);
-    setBoneRot(bm, 'Neck', 0.10 * blend, 0, 0);
-    setBoneRot(bm, 'Head', 0.08 * blend, steerRatio * 0.08 * blend, 0);
+    setBoneRot(bm, 'Pelvis', -0.07 * blend, 0, 0);
+    setBoneRot(bm, 'Spine', -0.09 * blend, 0, 0);
+    setBoneRot(bm, 'Chest', -0.05 * blend, 0, 0);
+    setBoneRot(bm, 'Neck', 0.09 * blend, 0, 0);
+    setBoneRot(bm, 'Head', 0.07 * blend, steerRatio * 0.08 * blend, 0);
 
     setBoneRot(bm, 'LeftThigh', -1.36 * blend, 0.06 * blend, 0.06 * blend);
     setBoneRot(bm, 'LeftCalf', 1.24 * blend, 0, 0);
@@ -205,17 +206,20 @@ export class CharacterVehicleAdapter {
     setBoneRot(bm, 'RightCalf', (1.16 - throttlePush) * blend, 0, 0);
     setBoneRot(bm, 'RightFoot', (0.18 + throttlePush * 1.4) * blend, 0, 0);
 
-    setBoneRot(bm, 'LeftUpperArm', (-0.78 + armShiftL) * blend, 0.10 * blend, -0.16 * blend);
+    setBoneRot(bm, 'LeftUpperArm', (-0.76 + armShiftL) * blend, 0.10 * blend, -0.16 * blend);
     setBoneRot(bm, 'LeftForearm', -0.68 * blend, -0.18 * blend, -0.12 * blend);
     setBoneRot(bm, 'LeftFingers', 0, 0, -0.45 * blend);
 
-    setBoneRot(bm, 'RightUpperArm', (-0.78 + armShiftR) * blend, -0.10 * blend, 0.16 * blend);
-    setBoneRot(bm, 'RightForearm', -0.68 * blend, 0.18 * blend, 0.12 * blend);
+    // Right hand reaches cleanly to steering wheel, or toward ignition start button during cranking
+    const crankArmDelta = isCranking ? -0.18 : 0;
+    const crankForearmYaw = isCranking ? 0.34 : 0.18;
+    setBoneRot(bm, 'RightUpperArm', (-0.76 + armShiftR + crankArmDelta) * blend, (isCranking ? -0.26 : -0.10) * blend, 0.16 * blend);
+    setBoneRot(bm, 'RightForearm', (isCranking ? -0.52 : -0.68) * blend, crankForearmYaw * blend, 0.12 * blend);
     setBoneRot(bm, 'RightFingers', 0, 0, 0.45 * blend);
   }
 
   update(dt) {
-    if (this.state === 'on_foot') return;
+    if (this.state === 'on_foot' || !this.playerController) return;
 
     const rigAdapter = this.playerController.rig;
 
@@ -223,8 +227,8 @@ export class CharacterVehicleAdapter {
       this._timer += dt;
       const t = Math.min(1, this._timer / this._entryDuration);
 
-      // Two-phase entry: 0..0.38 step onto running board (Y=0.295), 0.38..1.0 pivot onto seat cushion
-      const boardPt = this.vehicle.bodyNode.localToWorldPoint([1.02, 0.295, 0.12], this._scratchBoard);
+      // Two-phase entry: 0..0.38 step onto raised running board (Y=0.365), 0.38..1.0 pivot onto seat cushion
+      const boardPt = this.vehicle.bodyNode.localToWorldPoint([1.05, 0.365, 0.12], this._scratchBoard);
       const seatPt = this.vehicle.bodyNode.localToWorldPoint(this._computeSeatLocalAnchor(), this._scratchSeat);
       const vehYaw = this.physics.state.yaw;
 
@@ -235,7 +239,7 @@ export class CharacterVehicleAdapter {
         const e = u * u * (3 - 2 * u);
         curPos = [
           this._startPos[0] + (boardPt[0] - this._startPos[0]) * e,
-          this._startPos[1] + (boardPt[1] - this._startPos[1]) * e + Math.sin(e * Math.PI) * 0.08,
+          this._startPos[1] + (boardPt[1] - this._startPos[1]) * e + Math.sin(e * Math.PI) * 0.09,
           this._startPos[2] + (boardPt[2] - this._startPos[2]) * e
         ];
         const boardYaw = vehYaw - Math.PI * 0.5;
@@ -248,7 +252,7 @@ export class CharacterVehicleAdapter {
         const e = u * u * (3 - 2 * u);
         curPos = [
           boardPt[0] + (seatPt[0] - boardPt[0]) * e,
-          boardPt[1] + (seatPt[1] - boardPt[1]) * e + Math.sin(e * Math.PI) * 0.09,
+          boardPt[1] + (seatPt[1] - boardPt[1]) * e + Math.sin(e * Math.PI) * 0.10,
           boardPt[2] + (seatPt[2] - boardPt[2]) * e
         ];
         const boardYaw = vehYaw - Math.PI * 0.5;
@@ -262,9 +266,7 @@ export class CharacterVehicleAdapter {
       if (t >= 1) {
         this.state = 'seated';
         this.interactions.close('frontLeft');
-        if (this.vehicle.powertrain.engine.state === 'off' && this.physics.authorized && !this.physics.locked) {
-          this.vehicle.powertrain.engine.startIgnition();
-        }
+        // Manual key/ignition required: player explicitly starts the engine with I or HUD START
       }
       return;
     }

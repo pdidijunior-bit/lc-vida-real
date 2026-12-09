@@ -19,7 +19,7 @@ export class EngineBayVisual {
     const chrome = mats.chrome;
 
     const engineNode = new VehicleNode('engine_3urfe_block');
-    engineNode.setPosition(0, 0.72, 1.56);
+    engineNode.setPosition(0, 0.84, 1.56);
     vehicle.chassisNode.addChild(engineNode);
 
     const add = (key, buildFn, material, pos = [0, 0, 0], rot = [0, 0, 0], lod = 'medium', maxDistSq = 3600) =>
@@ -117,8 +117,8 @@ export class EngineBayVisual {
           crankPulley.setRotation(0, 0, fanAngle * 1.4);
         }
         if (engineRunning || cranking) {
-          vibPhase += dt * (cranking ? 28 : Math.min(95, 28 + rpm * 0.012));
-          const amp = cranking ? 0.004 : Math.min(0.0022, 0.0008 + (rpm / 6000) * 0.0014);
+          vibPhase += dt * (cranking ? 30 : Math.min(95, 28 + rpm * 0.012));
+          const amp = cranking ? 0.0068 : Math.min(0.0024, 0.0009 + (rpm / 6000) * 0.0015);
           engineNode.setRotation(0, 0, Math.sin(vibPhase) * amp);
         } else {
           engineNode.setRotation(0, 0, 0);

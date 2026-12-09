@@ -9,50 +9,50 @@ export class LC200Materials {
       cache.getMaterial(`lc200_${key}`, () => new Material(color, { name: `lc200_${key}`, ...opts }));
 
     return {
-      // Blizzard Pearl metallic SUV clearcoat paint
-      bodyPaint: get('bodyPaint', [0.94, 0.94, 0.91], {
+      // Obsidian Metallic Black SUV clearcoat paint (matching reference SUV)
+      bodyPaint: get('bodyPaint', [0.16, 0.17, 0.19], {
         texture: tex.pearlFlake,
-        roughness: 0.18,
-        metalness: 0.28,
-        reflectivity: 0.72,
-        normalScale: 0.04,
-        variation: 0.015,
-        aoStrength: 0.25
+        roughness: 0.14,
+        metalness: 0.42,
+        reflectivity: 0.86,
+        normalScale: 0.03,
+        variation: 0.012,
+        aoStrength: 0.22
       }),
-      // Satin black lower bumper cladding & wheel-arch liner
-      claddingBlack: get('claddingBlack', [0.11, 0.12, 0.13], {
-        roughness: 0.72,
-        metalness: 0.05,
-        reflectivity: 0.12,
+      // Satin charcoal cladding & wheel-arch liner (distinct contrast against gloss black paint)
+      claddingBlack: get('claddingBlack', [0.09, 0.095, 0.105], {
+        roughness: 0.78,
+        metalness: 0.06,
+        reflectivity: 0.10,
         variation: 0.02
       }),
       // Dark gunmetal grille & underbody frame steel
-      grilleDark: get('grilleDark', [0.16, 0.17, 0.19], {
+      grilleDark: get('grilleDark', [0.14, 0.15, 0.17], {
         roughness: 0.42,
-        metalness: 0.55,
-        reflectivity: 0.35
+        metalness: 0.58,
+        reflectivity: 0.38
       }),
-      // Brushed & polished chrome trim (grille bars, emblem, badges, window beltline, exhaust tip)
-      chrome: get('chrome', [0.88, 0.90, 0.93], {
-        roughness: 0.10,
-        metalness: 0.92,
-        reflectivity: 0.92,
+      // Brushed & polished chrome trim (grille bars, emblem, badges, window surround, mirror caps)
+      chrome: get('chrome', [0.89, 0.91, 0.94], {
+        roughness: 0.09,
+        metalness: 0.94,
+        reflectivity: 0.94,
         variation: 0.01
       }),
       // Silver alloy wheel machined face & roof rails
-      alloyRim: get('alloyRim', [0.80, 0.82, 0.85], {
-        roughness: 0.18,
-        metalness: 0.86,
-        reflectivity: 0.78,
+      alloyRim: get('alloyRim', [0.82, 0.84, 0.87], {
+        roughness: 0.16,
+        metalness: 0.88,
+        reflectivity: 0.82,
         variation: 0.01
       }),
-      alloyInner: get('alloyInner', [0.28, 0.30, 0.33], {
+      alloyInner: get('alloyInner', [0.24, 0.26, 0.29], {
         roughness: 0.35,
         metalness: 0.75,
         reflectivity: 0.45
       }),
       // Tire rubber tread & curved sidewall
-      tireTread: get('tireTread', [0.16, 0.17, 0.18], {
+      tireTread: get('tireTread', [0.15, 0.16, 0.17], {
         texture: tex.tireTread,
         roughness: 0.86,
         metalness: 0.02,
@@ -74,10 +74,10 @@ export class LC200Materials {
         metalness: 0.88,
         reflectivity: 0.65
       }),
-      brakeCaliper: get('brakeCaliper', [0.58, 0.12, 0.10], {
-        roughness: 0.34,
-        metalness: 0.45,
-        reflectivity: 0.38
+      brakeCaliper: get('brakeCaliper', [0.64, 0.12, 0.10], {
+        roughness: 0.30,
+        metalness: 0.48,
+        reflectivity: 0.42
       }),
       // Ladder frame & mechanical steel/aluminum
       chassisSteel: get('chassisSteel', [0.14, 0.15, 0.17], {
@@ -104,59 +104,61 @@ export class LC200Materials {
         roughness: 0.78,
         metalness: 0.04
       }),
-      // Cabin interior materials
-      dashDark: get('dashDark', [0.14, 0.14, 0.15], {
-        roughness: 0.68,
-        metalness: 0.05,
-        reflectivity: 0.12
+      // Cabin interior materials (Full Premium Luxury Trim)
+      dashDark: get('dashDark', [0.12, 0.125, 0.135], {
+        roughness: 0.58,
+        metalness: 0.06,
+        reflectivity: 0.15
       }),
-      seatLeather: get('seatLeather', [0.76, 0.60, 0.48], {
+      seatLeather: get('seatLeather', [0.82, 0.62, 0.46], {
         texture: tex.leather,
-        roughness: 0.52,
+        roughness: 0.48,
         metalness: 0.04,
-        reflectivity: 0.18,
-        normalScale: 0.18,
+        reflectivity: 0.20,
+        normalScale: 0.20,
         uvScale: 3
       }),
-      carpetDark: get('carpetDark', [0.16, 0.16, 0.17], {
+      carpetDark: get('carpetDark', [0.14, 0.145, 0.155], {
         roughness: 0.94,
         metalness: 0.0,
         reflectivity: 0.02
       }),
-      headlinerLight: get('headlinerLight', [0.80, 0.79, 0.76], {
+      headlinerLight: get('headlinerLight', [0.76, 0.74, 0.70], {
         roughness: 0.88,
         metalness: 0.0
       }),
-      woodTrim: get('woodTrim', [0.92, 0.85, 0.78], {
+      woodTrim: get('woodTrim', [0.92, 0.84, 0.76], {
         texture: tex.woodTrim,
-        roughness: 0.18,
+        roughness: 0.16,
         metalness: 0.08,
-        reflectivity: 0.55
+        reflectivity: 0.60
       }),
-      clusterDial: get('clusterDial', [0.95, 0.97, 1.0], {
+      clusterDial: new Material([0.95, 0.97, 1.0], {
+        name: 'lc200_cluster_dial',
         texture: tex.clusterDial,
-        roughness: 0.35,
+        roughness: 0.30,
         emission: [0.55, 0.75, 1.0],
-        emissiveIntensity: 0.35
+        emissiveIntensity: 0.06
       }),
-      infotainment: get('infotainment', [0.95, 0.97, 1.0], {
+      infotainment: new Material([0.95, 0.97, 1.0], {
+        name: 'lc200_infotainment',
         texture: tex.infotainment,
-        roughness: 0.25,
+        roughness: 0.22,
         emission: [0.35, 0.55, 0.85],
-        emissiveIntensity: 0.32
+        emissiveIntensity: 0.04
       }),
       rearBadge: get('rearBadge', [0.95, 0.95, 0.95], {
         texture: tex.rearBadge,
-        roughness: 0.2,
-        metalness: 0.75,
-        reflectivity: 0.65
+        roughness: 0.18,
+        metalness: 0.78,
+        reflectivity: 0.68
       }),
       // Transparent tinted automotive safety glass (visibility into cabin intact!)
-      cabinGlass: get('cabinGlass', [0.10, 0.15, 0.18], {
-        opacity: 0.32,
-        roughness: 0.06,
-        metalness: 0.10,
-        reflectivity: 0.85,
+      cabinGlass: get('cabinGlass', [0.09, 0.13, 0.16], {
+        opacity: 0.34,
+        roughness: 0.05,
+        metalness: 0.12,
+        reflectivity: 0.88,
         variation: 0.0
       }),
       headlightLens: get('headlightLens', [0.90, 0.95, 1.0], {

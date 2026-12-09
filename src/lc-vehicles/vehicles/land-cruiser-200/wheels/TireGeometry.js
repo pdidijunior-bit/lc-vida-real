@@ -8,26 +8,26 @@ import { MeshBuilder } from '../../../core/MeshBuilder.js';
  */
 export class TireGeometry {
   static buildTreadAndCarcass(spec) {
-    const rRim = spec.wheels.rimRadius;       // 0.254m
-    const rOut = spec.wheels.outerRadius;     // 0.3965m
-    const halfW = spec.wheels.sectionWidth * 0.5; // 0.1425m
-    const rShoulder = rOut - 0.020;
+    const rRim = spec.wheels.visualRimRadius ?? spec.wheels.rimRadius;
+    const rOut = spec.wheels.visualOuterRadius ?? spec.wheels.outerRadius;
+    const halfW = (spec.wheels.visualSectionWidth ?? spec.wheels.sectionWidth) * 0.5;
+    const rShoulder = rOut - 0.022;
     const rMidWall = rRim + (rOut - rRim) * 0.52;
 
     // Cross-section from inner bead (-X) around rounded crown to outer bead (+X)
     const profile = [
       [-halfW * 0.84, rRim + 0.004],
-      [-halfW * 0.96, rRim + 0.045],
-      [-halfW * 1.01, rMidWall],
-      [-halfW * 0.95, rShoulder],
+      [-halfW * 0.96, rRim + 0.048],
+      [-halfW * 1.02, rMidWall],
+      [-halfW * 0.96, rShoulder],
       [-halfW * 0.80, rOut - 0.005],
       [-halfW * 0.42, rOut - 0.003],
       [0, rOut - 0.002],
       [halfW * 0.42, rOut - 0.003],
       [halfW * 0.80, rOut - 0.005],
-      [halfW * 0.95, rShoulder],
-      [halfW * 1.01, rMidWall],
-      [halfW * 0.96, rRim + 0.045],
+      [halfW * 0.96, rShoulder],
+      [halfW * 1.02, rMidWall],
+      [halfW * 0.96, rRim + 0.048],
       [halfW * 0.84, rRim + 0.004]
     ];
 
@@ -40,7 +40,6 @@ export class TireGeometry {
     for (let i = 0; i < lugCount; i++) {
       const a0 = i * lugArc + 0.012;
       const a1 = (i + 1) * lugArc - 0.012;
-      const am = (a0 + a1) * 0.5;
       const rTop = rOut + 0.004;
       const rBase = rOut - 0.008;
       // Left & right staggered shoulder tread blocks
@@ -73,9 +72,9 @@ export class TireGeometry {
 
   // Annular sidewall overlay ring (+X outer & -X inner faces) mapped to curved sidewall CanvasTexture
   static buildSidewallMarkings(spec) {
-    const rInner = spec.wheels.rimRadius + 0.016;
-    const rOuter = spec.wheels.outerRadius - 0.028;
-    const xFace = spec.wheels.sectionWidth * 0.506;
+    const rInner = (spec.wheels.visualRimRadius ?? spec.wheels.rimRadius) + 0.016;
+    const rOuter = (spec.wheels.visualOuterRadius ?? spec.wheels.outerRadius) - 0.028;
+    const xFace = (spec.wheels.visualSectionWidth ?? spec.wheels.sectionWidth) * 0.508;
     const segs = 36;
     const out = [];
 

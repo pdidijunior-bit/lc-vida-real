@@ -22,14 +22,14 @@ export class ExhaustSystem {
       });
 
     // Underbody mid exhaust pipe & catalytic converters
-    add('mid_pipe', () => MeshBuilder.cylinder('z', 0.032, 0.032, 2.30, 10), steel, [-0.24, 0.28, -0.05]);
-    add('resonator', () => MeshBuilder.cylinder('z', 0.068, 0.068, 0.42, 12), steel, [-0.24, 0.28, -0.42]);
+    add('mid_pipe', () => MeshBuilder.cylinder('z', 0.032, 0.032, 2.34, 10), steel, [-0.24, 0.34, -0.05]);
+    add('resonator', () => MeshBuilder.cylinder('z', 0.068, 0.068, 0.42, 12), steel, [-0.24, 0.34, -0.42]);
     // Main rear silencer box mounted behind rear axle
-    add('muffler', () => MeshBuilder.chamferedPrism(0.16, 0.09, 0.28, 0.025), steel, [-0.36, 0.30, -1.86]);
-    // Polished stainless tailpipe tip exiting under rear right bumper (-X = -0.58)
-    add('tail_pipe', () => MeshBuilder.cylinder('z', 0.034, 0.034, 0.36, 12), steel, [-0.54, 0.29, -2.26], [0, 0.32, 0]);
-    add('chrome_tip', () => MeshBuilder.cylinder('z', 0.044, 0.044, 0.14, 16), chrome, [-0.59, 0.285, -2.41]);
+    add('muffler', () => MeshBuilder.chamferedPrism(0.16, 0.09, 0.28, 0.025), steel, [-0.36, 0.36, -1.88]);
+    // Polished stainless tailpipe tip exiting cleanly under rear right bumper (-X = -0.60)
+    add('tail_pipe', () => MeshBuilder.cylinder('z', 0.034, 0.034, 0.38, 12), steel, [-0.54, 0.35, -2.30], [0, 0.32, 0]);
+    add('chrome_tip', () => MeshBuilder.cylinder('z', 0.044, 0.044, 0.14, 16), chrome, [-0.60, 0.345, -2.47]);
 
-    return { tipLocal: [-0.59, 0.285, -2.48] };
+    return { tipLocal: [-0.60, 0.345, -2.53] };
   }
 }

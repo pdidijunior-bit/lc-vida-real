@@ -97,11 +97,11 @@ export class LandCruiser200 extends VehicleBase {
     this.rearSuspensionVisual = RearFourLink.build(this, this.materials, this.cache);
     this.exhaustInfo = ExhaustSystem.build(this, this.materials, this.cache);
 
-    // 4 Independent Wheel + Brake Corners
+    // 4 Independent Wheel + Brake Corners (full-size SUV stance)
     const dim = this.spec.dimensions;
-    const restR = this.spec.wheels.outerRadius;
-    const fHalfTrack = dim.frontTrack * 0.5;
-    const rHalfTrack = dim.rearTrack * 0.5;
+    const restR = this.spec.wheels.visualOuterRadius ?? this.spec.wheels.outerRadius;
+    const fHalfTrack = 0.895;
+    const rHalfTrack = 0.892;
 
     this.wheels = {
       FL: WheelAssembly.buildCorner(this, { id: 'FL', isFront: true,  isLeft: true,  x:  fHalfTrack, y: restR, z: dim.frontAxleZ }, this.materials, this.cache),
@@ -143,14 +143,10 @@ export class LandCruiser200 extends VehicleBase {
     for (const id of ['FL', 'FR', 'RL', 'RR']) {
       const w = this.wheels[id];
       const dy = travels[id] ?? 0;
-      // Offset knuckle relative to chassisNode vertical heave so tire follows road height
       w.knuckleNode.setPosition(w.restPos[0], w.restPos[1] + dy - bodyHeightOffset * 0.92, w.restPos[2]);
       if (w.isFront) {
         w.steerNode.setRotation(0, w.isLeft ? steerL : steerR, 0);
       }
-      // Positive rotation around sideMount local +X rolls left wheel forward (+Z);
-      // Right wheel sideMountNode is rotated PI around Y, so local +X is mirrored (-X world),
-      // meaning right wheel needs negative local X rotation to roll forward (+Z)!
       const spinAngle = spins[id] ?? 0;
       w.spinNode.setRotation(w.isLeft ? spinAngle : -spinAngle, 0, 0);
     }
@@ -168,10 +164,15 @@ export class LandCruiser200 extends VehicleBase {
     // Steering wheel rotates counter-clockwise (-Z) when turning left (+steer)
     this.steeringWheelNode.setRotation(0, 0, -this.powertrain.steering.steeringWheelAngle);
 
-    // Tachometer, Speedometer & Gear Shifter
+    // Tachometer, Speedometer, Startup Needle Sweep & Gear Shifter
     const eng = this.powertrain.engine;
     const tx = this.powertrain.transmission;
-    this.instrumentCluster.update(eng.rpm, Math.abs(simState.speedMps) * 3.6);
+    this.instrumentCluster.update(
+      eng.rpm,
+      Math.abs(simState.speedMps) * 3.6,
+      eng.state,
+      dt
+    );
     this.centerConsole.update(tx.mode, dt);
 
     // Animated cooling fan, pulleys & V8 engine vibration
@@ -188,7 +189,7 @@ export class LandCruiser200 extends VehicleBase {
   }
 
   getExhaustTipWorldPosition(out = [0, 0, 0]) {
-    const tip = this.exhaustInfo?.tipLocal ?? [-0.54, 0.24, -2.42];
+    const tip = this.exhaustInfo?.tipLocal ?? [-0.59, 0.34, -2.52];
     return this.chassisNode.localToWorldPoint(tip, out);
   }
 
@@ -225,15 +226,14 @@ export class LandCruiser200 extends VehicleBase {
       return target;
     }
 
-    this.bodyNode.localToWorldPoint([0.695, 0.968, 2.40], target.posL);
-    this.bodyNode.localToWorldPoint([-0.695, 0.968, 2.40], target.posR);
+    this.bodyNode.localToWorldPoint([0.74, 1.135, 2.46], target.posL);
+    this.bodyNode.localToWorldPoint([-0.74, 1.135, 2.46], target.posR);
 
     const originMidX = (target.posL[0] + target.posR[0]) * 0.5;
     const originMidY = (target.posL[1] + target.posR[1]) * 0.5;
     const originMidZ = (target.posL[2] + target.posR[2]) * 0.5;
     const fwdEnd = this._beamScratch._fwdEnd;
-    // Low beam aims slightly lower (-0.065), high beam reaches straight ahead (-0.025)
-    this.bodyNode.localToWorldPoint([0, 0.968 + (isHigh ? -0.025 : -0.065), 3.40], fwdEnd);
+    this.bodyNode.localToWorldPoint([0, 1.135 + (isHigh ? -0.025 : -0.065), 3.46], fwdEnd);
     const dx = fwdEnd[0] - originMidX;
     const dy = fwdEnd[1] - originMidY;
     const dz = fwdEnd[2] - originMidZ;

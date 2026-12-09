@@ -280,6 +280,9 @@ async function initialize() {
           inventoryHud?.showToast('LC200 V8 trancado. Toque no veículo ou use a chave para destrancar.', 'warn');
         }
       };
+      activeVehicleCtrl.onIgnitionNeeded = () => {
+        inventoryHud?.showToast('Ligue a ignição com a chave [I] ou no botão START para conduzir.', 'warn');
+      };
     }
 
     session.onChange(snap => {

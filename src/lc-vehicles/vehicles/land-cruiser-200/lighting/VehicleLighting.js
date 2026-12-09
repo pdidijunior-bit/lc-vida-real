@@ -100,7 +100,7 @@ export class VehicleLighting {
     m.drlEmitter.emissiveIntensity = !isOff && (engineRunning || isLow || isHigh) ? (isHigh ? 1.15 : 0.90) : 0.08;
     m.headlightEmitter.emissiveIntensity = isHigh ? 2.10 : isLow ? 1.35 : 0.12;
 
-    const tailBase = isLow || isHigh ? 0.55 : 0.12;
+    const tailBase = isLow || isHigh ? 0.58 : (engineRunning ? 0.14 : 0.02);
     m.tailBrakeEmitter.emissiveIntensity = braking ? 1.85 : tailBase;
     m.reverseEmitter.emissiveIntensity = reversing ? 1.50 : 0.0;
 

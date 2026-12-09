@@ -184,6 +184,83 @@ export class WorldCollidersBuilder {
         const mp = lot.mailbox.localPosition;
         addWallOBB('mailbox_pedestal', mp.x, 0.72, mp.z, 0.24, 0.72, 0.24, false);
       }
+
+      // Walkable courtyard lawns, paving, front/rear verandas, steps & sloped garage ramp
+      const addLotWalkable = (suffix, lx0, lx1, lz0, lz1, topY, opts = {}) => {
+        const p0 = tf.localToWorld([lx0, 0, lz0]);
+        const p1 = tf.localToWorld([lx1, 0, lz1]);
+        collisionSystem.addWalkableSurface(
+          `${idPrefix}_${suffix}`,
+          Math.min(p0[0], p1[0]),
+          Math.max(p0[0], p1[0]),
+          Math.min(p0[2], p1[2]),
+          Math.max(p0[2], p1[2]),
+          topY,
+          opts
+        );
+      };
+      // Courtyard base lawn (0.04m) + paved driveway, walkways & aprons (0.06m)
+      addLotWalkable('lawn', -27.21, 27.21, -23.71, 23.71, 0.04, {
+        material: PHYSICS_MATERIALS.GRASS,
+        surfaceType: 'grass'
+      });
+      addLotWalkable('driveway', 5.20, 13.00, -25.40, -13.40, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      addLotWalkable('ped_walk', -5.80, -3.00, -25.20, -14.80, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      addLotWalkable('front_apron', -6.50, 5.20, -14.80, -13.40, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      addLotWalkable('side_walk_l', -17.30, -16.00, -14.20, 18.20, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      addLotWalkable('side_walk_r', 16.00, 17.30, -13.40, 15.20, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      // Front veranda terrace (0.24m) & social step (0.15m)
+      addLotWalkable('front_step', -6.40, -2.40, -14.80, -14.20, 0.15, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'plinth'
+      });
+      addLotWalkable('front_veranda', -9.20, 4.60, -14.20, -11.05, 0.24, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'plinth'
+      });
+      // Rear veranda terrace (0.24m), rear step (0.15m) & garden terrace (0.06m)
+      addLotWalkable('rear_veranda', -12.80, 3.20, 15.05, 18.20, 0.24, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'plinth'
+      });
+      addLotWalkable('rear_step', -7.80, -1.80, 18.20, 18.85, 0.15, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'plinth'
+      });
+      addLotWalkable('rear_patio', -10.80, 1.20, 18.85, 21.05, 0.06, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'paving'
+      });
+      // Sloped garage driveway ramp (0.06m at z=-13.40 -> 0.24m at z=-11.05)
+      const rLow = tf.localToWorld([9.10, 0, -13.40]);
+      const rHigh = tf.localToWorld([9.10, 0, -11.05]);
+      const alongX = Math.abs(rHigh[0] - rLow[0]) > Math.abs(rHigh[2] - rLow[2]);
+      addLotWalkable('garage_ramp', 5.20, 13.00, -13.40, -11.05, 0.24, {
+        material: PHYSICS_MATERIALS.CONCRETE,
+        surfaceType: 'ramp',
+        ramp: {
+          axis: alongX ? 'x' : 'z',
+          start: alongX ? rLow[0] : rLow[2],
+          end: alongX ? rHigh[0] : rHigh[2],
+          yStart: 0.06,
+          yEnd: 0.24
+        }
+      });
     }
 
     // 5. Facility Plinths, Ramps & Facility Props (poles, bollards, planters, benches, corrals, columns)
