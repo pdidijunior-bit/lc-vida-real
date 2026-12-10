@@ -272,11 +272,29 @@
         </div>
       </div>
 
+      <div id="hud-quick-item-bar" class="hud-quick-item-bar" hidden>
+        <div class="hud-qib-info">
+          <strong id="hud-qib-name">Item</strong>
+          <span id="hud-qib-meta">Selecionado</span>
+        </div>
+        <div class="hud-qib-actions">
+          <button id="btn-qib-equip" class="hud-ctx-btn" type="button">Equipar</button>
+          <button id="btn-qib-use" class="hud-ctx-btn hud-ctx-btn-primary" type="button">Utilizar</button>
+          <button id="btn-qib-inspect" class="hud-ctx-btn" type="button">Inspecionar</button>
+          <button id="btn-qib-discard" class="hud-ctx-btn hud-qib-danger" type="button">Descartar</button>
+          <button id="btn-qib-close" class="hud-ctx-btn" type="button" aria-label="Fechar barra do item">×</button>
+        </div>
+      </div>
+
       <div class="hud-pocket-row">
         <div id="hud-quick-pockets" class="hud-quick-pockets" role="group" aria-label="5 Bolsos Rápidos"></div>
         <button id="btn-inventory" class="hud-inv-btn" type="button" aria-expanded="false" aria-controls="inventory-modal" title="Abrir Mochila e Inventário (B)">
           <span class="hud-inv-kicker">MOCHILA</span>
           <span class="hud-inv-sub">Tecla B</span>
+        </button>
+        <button id="btn-interior-customize" class="hud-inv-btn hud-int-custom-btn" type="button" aria-expanded="false" aria-controls="interior-custom-modal" title="Personalizar Interior da Vivenda (H)" hidden>
+          <span class="hud-inv-kicker">INTERIOR</span>
+          <span class="hud-inv-sub">Personalizar (H)</span>
         </button>
       </div>
     </section>
@@ -591,6 +609,69 @@
               <button id="btn-inv-del-confirm" type="button" class="settings-action-btn inv-danger-btn">Eliminar</button>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interior Architecture Customization & Permissions Modal -->
+    <div id="interior-custom-modal" class="inventory-modal" role="dialog" aria-modal="true" aria-label="Personalização e Permissões da Vivenda" hidden>
+      <div class="int-custom-dialog">
+        <div class="world-map-header">
+          <div>
+            <div id="int-custom-title" class="char-drawer-title">Personalização Interior · TVN-051</div>
+            <div id="int-custom-meta" class="char-drawer-meta">Paredes, pisos, acabamentos e permissões por propriedade</div>
+          </div>
+          <button id="btn-int-custom-close" class="char-close-btn" type="button" aria-label="Fechar personalização interior">×</button>
+        </div>
+
+        <div class="int-custom-grid">
+          <section class="int-custom-col">
+            <div class="char-section-label">Cor e Acabamento das Paredes <span id="int-wall-label" class="char-section-value"></span></div>
+            <div class="int-color-row">
+              <div id="int-wall-swatches" class="int-swatch-row"></div>
+              <input id="int-wall-hex" class="int-hex-input" type="color" value="#f1eee7" aria-label="Cor personalizada das paredes">
+            </div>
+            <div id="int-wall-finishes" class="int-preset-grid"></div>
+
+            <div class="char-section-label" style="margin-top:12px">Degradê &amp; Parede de Destaque <span id="int-accent-label" class="char-section-value"></span></div>
+            <div class="int-color-row">
+              <div id="int-accent-swatches" class="int-swatch-row"></div>
+              <input id="int-accent-hex" class="int-hex-input" type="color" value="#5d3b23" aria-label="Cor de destaque das paredes">
+            </div>
+            <div id="int-wall-gradients" class="int-preset-grid"></div>
+          </section>
+
+          <section class="int-custom-col">
+            <div class="char-section-label">Piso do Rés-do-Chão</div>
+            <div id="int-floor-ground" class="int-preset-grid"></div>
+
+            <div class="char-section-label" style="margin-top:12px">Piso do Piso Superior</div>
+            <div id="int-floor-upper" class="int-preset-grid"></div>
+
+            <div class="char-section-label" style="margin-top:12px">Metais, Guarnições &amp; Guarda-Corpos</div>
+            <div id="int-trim-finishes" class="int-preset-grid"></div>
+          </section>
+
+          <section class="int-custom-col">
+            <div class="char-section-label">Permissões de Acesso (Convidados)</div>
+            <div class="int-guest-form">
+              <input id="int-guest-name" class="int-text-input" type="text" placeholder="Nome ou ID do convidado (ex: Maya)" maxlength="28">
+              <label class="int-check-label">
+                <input id="int-guest-can-custom" type="checkbox">
+                <span>Pode personalizar interior</span>
+              </label>
+              <button id="btn-int-add-guest" class="settings-action-btn settings-action-primary" type="button">Autorizar Convidado</button>
+            </div>
+            <div id="int-guests-list" class="int-guests-list"></div>
+
+            <div class="char-section-label" style="margin-top:12px">Espaços de Mobília Preparados</div>
+            <div id="int-anchors-summary" class="settings-info-box"></div>
+          </section>
+        </div>
+
+        <div class="int-custom-footer">
+          <button id="btn-int-custom-reset" class="settings-action-btn" type="button">Repor Padrão Arquitetónico</button>
+          <button id="btn-int-custom-save" class="settings-action-btn settings-action-primary" type="button">Guardar e Fechar</button>
         </div>
       </div>
     </div>

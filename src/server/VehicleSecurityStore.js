@@ -124,6 +124,26 @@ const ITEM_CATALOG = Object.freeze({
     description: 'Chave não codificada para o LC200 V8.',
     vehicleId: 'other_vehicle_99',
     keyCode: 'OTHER-9999'
+  },
+  key_villa_tvn_051: {
+    itemId: 'key_villa_tvn_051',
+    name: 'Chave Vivenda TVN-051',
+    category: 'key',
+    weightKg: 0.06,
+    maxStack: 1,
+    description: 'Chave residencial codificada exclusivamente para a Vivenda TVN-051 (Casa 051 · Talatona Vila Nobre).',
+    propertyId: 'TVN-051',
+    keyCode: 'TVN-051-KEY-V051'
+  },
+  key_villa_tvn_001: {
+    itemId: 'key_villa_tvn_001',
+    name: 'Chave Vivenda TVN-001',
+    category: 'key',
+    weightKg: 0.06,
+    maxStack: 1,
+    description: 'Chave residencial codificada exclusivamente para a Vivenda TVN-001 (Casa 001).',
+    propertyId: 'TVN-001',
+    keyCode: 'TVN-001-KEY-V001'
   }
 });
 
@@ -150,6 +170,7 @@ function makeItemInstance(catalogId, quantity = 1, overrides = {}) {
     slotIndex: Number.isInteger(overrides.slotIndex) ? overrides.slotIndex : null,
     description: def.description,
     vehicleId: overrides.vehicleId ?? def.vehicleId ?? null,
+    propertyId: overrides.propertyId ?? def.propertyId ?? null,
     keyCode: overrides.keyCode ?? def.keyCode ?? null
   };
 }
@@ -197,6 +218,7 @@ export class VehicleSecurityStore {
   constructor() {
     this.players = new Map();
     this.vehicles = new Map();
+    this.properties = new Map();
     this._lockCooldowns = new Map(); // `${playerId}:${vehicleId}` -> timestamp ms
     this.seedDefaults();
   }
@@ -204,6 +226,7 @@ export class VehicleSecurityStore {
   seedDefaults() {
     this.players.clear();
     this.vehicles.clear();
+    this.properties.clear();
     this._lockCooldowns.clear();
 
     const defaultPlayer = {
@@ -225,7 +248,7 @@ export class VehicleSecurityStore {
         slots: [
           { index: 0, item: makeItemInstance('key_lc200_vxr_01', 1), locked: true },
           { index: 1, item: makeItemInstance('medkit_compact', 1), locked: false },
-          { index: 2, item: null, locked: false },
+          { index: 2, item: makeItemInstance('key_villa_tvn_051', 1), locked: false },
           { index: 3, item: null, locked: false },
           { index: 4, item: null, locked: false }
         ]
@@ -253,6 +276,25 @@ export class VehicleSecurityStore {
       }
     };
     this.vehicles.set(defaultVehicle.id, defaultVehicle);
+
+    this.properties.set('TVN-051', {
+      propertyId: 'TVN-051',
+      villaId: 'V051',
+      ownerId: 'player_kairo_01',
+      ownerName: 'Kairo',
+      keyCode: 'TVN-051-KEY-V051',
+      locked: true,
+      guests: [],
+      customization: {
+        wallFinishId: 'estuque_branco',
+        wallColorHex: '#f1eee7',
+        wallGradientId: 'nogueira_atrio',
+        accentColorHex: '#5d3b23',
+        floorGroundId: 'marmore_branco_veado',
+        floorUpperId: 'carvalho_espinha',
+        trimFinishId: 'bronze_escovado'
+      }
+    });
   }
 
   registerPlayer(player) {
@@ -359,7 +401,176 @@ export class VehicleSecurityStore {
           currentWeightKg: trunkWeightKg,
           items: vehicle.trunk.items.map(i => ({ ...i }))
         }
+      },
+      properties: Array.from(this.properties.values()).map(p => ({
+        propertyId: p.propertyId,
+        villaId: p.villaId,
+        ownerId: p.ownerId,
+        ownerName: p.ownerName,
+        locked: Boolean(p.locked),
+        guests: p.guests.map(g => ({ ...g, permissions: [...g.permissions] })),
+        customization: { ...p.customization }
+      }))
+    };
+  }
+
+  getOrCreateProperty(propertyId) {
+    if (!propertyId) return null;
+    if (!this.properties.has(propertyId)) {
+      const m = /^TVN-(\d{3})$/.exec(propertyId);
+      const villaId = m ? `V${m[1]}` : propertyId;
+      this.properties.set(propertyId, {
+        propertyId,
+        villaId,
+        ownerId: `resident_${villaId}`,
+        ownerName: `Morador ${m?.[1] ?? propertyId}`,
+        keyCode: `${propertyId}-KEY-${villaId}`,
+        locked: true,
+        guests: [],
+        customization: {
+          wallFinishId: 'estuque_branco',
+          wallColorHex: '#f1eee7',
+          wallGradientId: 'nogueira_atrio',
+          accentColorHex: '#5d3b23',
+          floorGroundId: 'marmore_branco_veado',
+          floorUpperId: 'carvalho_espinha',
+          trimFinishId: 'bronze_escovado'
+        }
+      });
+    }
+    return this.properties.get(propertyId);
+  }
+
+  hasMatchingPropertyKey(playerId, propertyId, preferredInstanceId = null) {
+    const player = this.players.get(playerId);
+    const prop = this.getOrCreateProperty(propertyId);
+    if (!player || !prop) return { hasKey: false, keyItem: null, wrongKey: false };
+    const allItems = this._collectPlayerItems(player);
+
+    if (preferredInstanceId) {
+      const chosen = allItems.find(it => it.instanceId === preferredInstanceId);
+      if (!chosen) return { hasKey: false, keyItem: null, wrongKey: false };
+      if (chosen.category === 'key' && chosen.propertyId === prop.propertyId && chosen.keyCode === prop.keyCode) {
+        return { hasKey: true, keyItem: chosen, wrongKey: false };
       }
+      return { hasKey: false, keyItem: null, wrongKey: true };
+    }
+
+    const match = allItems.find(
+      it => it.category === 'key' && it.propertyId === prop.propertyId && it.keyCode === prop.keyCode
+    );
+    if (match) return { hasKey: true, keyItem: match, wrongKey: false };
+    const anyPropKey = allItems.find(it => it.category === 'key' && Boolean(it.propertyId));
+    return { hasKey: false, keyItem: null, wrongKey: Boolean(anyPropKey) };
+  }
+
+  getPropertyAuthorization(playerId, propertyId, requiredPermission = 'enter') {
+    const prop = this.getOrCreateProperty(propertyId);
+    if (!prop || !playerId) return { authorized: false, role: 'unauthorized' };
+    if (prop.ownerId === playerId) return { authorized: true, role: 'owner' };
+    const guest = prop.guests.find(g => g.id === playerId);
+    if (guest && Array.isArray(guest.permissions) && guest.permissions.includes(requiredPermission)) {
+      return { authorized: true, role: 'guest' };
+    }
+    return { authorized: false, role: 'unauthorized' };
+  }
+
+  togglePropertyLock({
+    playerId = 'player_kairo_01',
+    propertyId = 'TVN-051',
+    keyInstanceId = null,
+    distanceM = 0,
+    forceLocked = null
+  } = {}) {
+    const player = this.players.get(playerId);
+    const prop = this.getOrCreateProperty(propertyId);
+    if (!player || !prop) return { ok: false, status: 404, reason: 'property_not_found' };
+
+    const dist = Number(distanceM);
+    if (!Number.isFinite(dist) || dist < 0 || dist > 6.5) {
+      return { ok: false, status: 403, reason: 'out_of_property_range', locked: prop.locked };
+    }
+
+    const keyCheck = this.hasMatchingPropertyKey(playerId, propertyId, keyInstanceId);
+    if (!keyCheck.hasKey) {
+      return {
+        ok: false,
+        status: 403,
+        reason: keyCheck.wrongKey ? 'wrong_property_key' : 'missing_or_wrong_key',
+        locked: prop.locked
+      };
+    }
+
+    const auth = this.getPropertyAuthorization(playerId, propertyId, 'door_toggle');
+    const enterAuth = this.getPropertyAuthorization(playerId, propertyId, 'enter');
+    if (!auth.authorized && !enterAuth.authorized) {
+      return { ok: false, status: 403, reason: 'unauthorized_property_access', locked: prop.locked };
+    }
+
+    prop.locked = typeof forceLocked === 'boolean' ? forceLocked : !prop.locked;
+    return {
+      ok: true,
+      status: 200,
+      propertyId: prop.propertyId,
+      locked: prop.locked,
+      keyInstanceId: keyCheck.keyItem.instanceId,
+      snapshot: this.getSnapshot(playerId, 'lc200_vxr_01')
+    };
+  }
+
+  updatePropertyCustomization({ playerId = 'player_kairo_01', propertyId = 'TVN-051', customization = {} } = {}) {
+    const prop = this.getOrCreateProperty(propertyId);
+    if (!prop) return { ok: false, status: 404, reason: 'property_not_found' };
+    const auth = this.getPropertyAuthorization(playerId, propertyId, 'customize');
+    if (!auth.authorized) {
+      return { ok: false, status: 403, reason: 'unauthorized_customization' };
+    }
+    prop.customization = { ...prop.customization, ...customization };
+    return {
+      ok: true,
+      status: 200,
+      propertyId: prop.propertyId,
+      customization: { ...prop.customization },
+      snapshot: this.getSnapshot(playerId, 'lc200_vxr_01')
+    };
+  }
+
+  updatePropertyPermissions({
+    playerId = 'player_kairo_01',
+    propertyId = 'TVN-051',
+    action = 'add',
+    guestId,
+    guestName,
+    permissions = ['enter', 'door_toggle']
+  } = {}) {
+    const prop = this.getOrCreateProperty(propertyId);
+    if (!prop) return { ok: false, status: 404, reason: 'property_not_found' };
+    if (prop.ownerId !== playerId) {
+      return { ok: false, status: 403, reason: 'unauthorized_property_access' };
+    }
+    if (!guestId || guestId === prop.ownerId) {
+      return { ok: false, status: 400, reason: 'invalid_guest_id' };
+    }
+
+    if (action === 'remove') {
+      prop.guests = prop.guests.filter(g => g.id !== guestId);
+    } else {
+      const cleanPerms = Array.isArray(permissions) && permissions.length ? [...new Set(permissions)] : ['enter', 'door_toggle'];
+      const existing = prop.guests.find(g => g.id === guestId);
+      if (existing) {
+        existing.name = guestName ?? existing.name;
+        existing.permissions = cleanPerms;
+      } else {
+        prop.guests.push({ id: guestId, name: guestName ?? guestId, permissions: cleanPerms });
+      }
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      propertyId: prop.propertyId,
+      guests: prop.guests.map(g => ({ ...g, permissions: [...g.permissions] })),
+      snapshot: this.getSnapshot(playerId, 'lc200_vxr_01')
     };
   }
 

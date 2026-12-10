@@ -83,6 +83,21 @@ app.post('/api/store/purchase', (req, res) => {
   return res.status(result.status ?? 200).json(result);
 });
 
+app.post('/api/property/lock-toggle', (req, res) => {
+  const result = store.togglePropertyLock(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
+app.post('/api/property/customization', (req, res) => {
+  const result = store.updatePropertyCustomization(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
+app.post('/api/property/permissions', (req, res) => {
+  const result = store.updatePropertyPermissions(req.body ?? {});
+  return res.status(result.status ?? 200).json(result);
+});
+
 app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });

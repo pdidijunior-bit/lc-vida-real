@@ -80,7 +80,9 @@ export class VillaExpansion {
           model: comp.worldMatrix,
           material: comp.material,
           chunk: builder.chunk,
-          lod: comp.lod
+          lod: comp.lod,
+          replaceOnInterior: Boolean(comp.replaceOnInterior),
+          villaId: comp.villaId ?? builder.id
         });
       }
 
@@ -117,6 +119,7 @@ export class VillaExpansion {
         { type: 'wall', minX, maxX, minZ: maxZ - 0.8, maxZ: maxZ + 0.6 }
       ];
 
+      const garageWorld = tf.localToWorld([9.1, 0, -7.25]);
       this.lots.push({
         id: 401 + i,
         lotId: slot.lotId,
@@ -136,6 +139,12 @@ export class VillaExpansion {
         houseMinZ,
         houseMaxZ,
         mailbox: builder.mailbox,
+        garage: {
+          cx: garageWorld[0],
+          cz: garageWorld[2],
+          width: WORLD_CONFIG.villa.garageWidth,
+          depth: WORLD_CONFIG.villa.garageDepth
+        },
         exclusionBoxes
       });
 

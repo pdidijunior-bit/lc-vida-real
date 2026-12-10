@@ -67,17 +67,48 @@ export class Math3D {
     return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   }
 
+  static composeInto(position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1], out = new Float32Array(16)) {
+    const px = position[0], py = position[1], pz = position[2];
+    const rx = rotation[0], ry = rotation[1], rz = rotation[2];
+    const sx = scale[0], sy = scale[1], sz = scale[2];
+
+    if (rx === 0 && ry === 0 && rz === 0) {
+      out[0] = sx; out[1] = 0; out[2] = 0; out[3] = 0;
+      out[4] = 0; out[5] = sy; out[6] = 0; out[7] = 0;
+      out[8] = 0; out[9] = 0; out[10] = sz; out[11] = 0;
+      out[12] = px; out[13] = py; out[14] = pz; out[15] = 1;
+      return out;
+    }
+
+    const cy = Math.cos(ry), syr = Math.sin(ry);
+    const cx = Math.cos(rx), sxr = Math.sin(rx);
+    const cz = Math.cos(rz), szr = Math.sin(rz);
+
+    // Exact column-major expansion of T(pos) * Ry(ry) * Rx(rx) * Rz(rz) * S(scale)
+    out[0] = (cy * cz + syr * sxr * szr) * sx;
+    out[1] = (cx * szr) * sx;
+    out[2] = (-syr * cz + cy * sxr * szr) * sx;
+    out[3] = 0;
+
+    out[4] = (-cy * szr + syr * sxr * cz) * sy;
+    out[5] = (cx * cz) * sy;
+    out[6] = (syr * szr + cy * sxr * cz) * sy;
+    out[7] = 0;
+
+    out[8] = (syr * cx) * sz;
+    out[9] = -sxr * sz;
+    out[10] = (cy * cx) * sz;
+    out[11] = 0;
+
+    out[12] = px;
+    out[13] = py;
+    out[14] = pz;
+    out[15] = 1;
+    return out;
+  }
+
   static compose(position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1]) {
-    return this.multiply(
-      this.translation(position[0], position[1], position[2]),
-      this.multiply(
-        this.rotationY(rotation[1]),
-        this.multiply(
-          this.rotationX(rotation[0]),
-          this.multiply(this.rotationZ(rotation[2]), this.scale(scale[0], scale[1], scale[2]))
-        )
-      )
-    );
+    return this.composeInto(position, rotation, scale, new Float32Array(16));
   }
 
   static lookAt(eye, target, up = [0, 1, 0]) {

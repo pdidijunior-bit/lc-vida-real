@@ -214,7 +214,25 @@ export class StoreNPC {
     return best;
   }
 
-  update(dt, playerPos, modalOpen = false) {
+  setInteriorOcclusionPaused(paused) {
+    const hide = Boolean(paused);
+    if (this._occludedByInterior === hide) return;
+    this._occludedByInterior = hide;
+    for (let i = 0; i < this.attendants.length; i++) {
+      const a = this.attendants[i];
+      for (let d = 0; d < a.dynEntries.length; d++) {
+        a.dynEntries[d].dyn.visible = !hide;
+      }
+      if (hide && a.labelEl) {
+        a.labelEl.hidden = true;
+      }
+    }
+  }
+
+  update(dt, playerPos, modalOpen = false, insideInterior = false) {
+    this.setInteriorOcclusionPaused(insideInterior);
+    if (insideInterior) return;
+
     const vp = this.engine?._vpMatrix;
     const canvas = this.engine?.canvas;
     const rect = canvas?.getBoundingClientRect?.();

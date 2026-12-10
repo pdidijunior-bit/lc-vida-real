@@ -7,12 +7,41 @@ export class SpatialTransform {
     this.rotation = [...rotation];
     this.scale = [...scale];
     this.pivot = [...pivot];
+    this._cachedMatrix = null;
+    this._cachedKey = null;
+    this._scratchTrs = new Float32Array(16);
+    this._scratchLocal = new Float32Array(16);
   }
 
   toMatrix() {
-    const pivotT = Math3D.translation(-this.pivot[0], -this.pivot[1], -this.pivot[2]);
-    const trs = Math3D.compose(this.position, this.rotation, this.scale);
-    return Math3D.multiply(trs, pivotT);
+    const p = this.position, r = this.rotation, s = this.scale, pv = this.pivot;
+    const ck = this._cachedKey;
+    if (
+      this._cachedMatrix &&
+      ck &&
+      ck[0] === p[0] && ck[1] === p[1] && ck[2] === p[2] &&
+      ck[3] === r[0] && ck[4] === r[1] && ck[5] === r[2] &&
+      ck[6] === s[0] && ck[7] === s[1] && ck[8] === s[2] &&
+      ck[9] === pv[0] && ck[10] === pv[1] && ck[11] === pv[2]
+    ) {
+      return this._cachedMatrix;
+    }
+    if (!this._cachedMatrix) this._cachedMatrix = new Float32Array(16);
+    if (!this._cachedKey) this._cachedKey = new Float64Array(12);
+    const key = this._cachedKey;
+    key[0] = p[0]; key[1] = p[1]; key[2] = p[2];
+    key[3] = r[0]; key[4] = r[1]; key[5] = r[2];
+    key[6] = s[0]; key[7] = s[1]; key[8] = s[2];
+    key[9] = pv[0]; key[10] = pv[1]; key[11] = pv[2];
+
+    if (pv[0] === 0 && pv[1] === 0 && pv[2] === 0) {
+      Math3D.composeInto(p, r, s, this._cachedMatrix);
+    } else {
+      Math3D.composeInto(p, r, s, this._scratchTrs);
+      const pivotT = Math3D.translation(-pv[0], -pv[1], -pv[2]);
+      Math3D.multiplyInto(this._scratchTrs, pivotT, this._cachedMatrix);
+    }
+    return this._cachedMatrix;
   }
 
   localToWorld(localPosition = [0, 0, 0]) {
@@ -26,8 +55,8 @@ export class SpatialTransform {
   }
 
   composeChild(localPosition = [0, 0, 0], localRotation = [0, 0, 0], localScale = [1, 1, 1]) {
-    const localMatrix = Math3D.compose(localPosition, localRotation, localScale);
-    return Math3D.multiply(this.toMatrix(), localMatrix);
+    Math3D.composeInto(localPosition, localRotation, localScale, this._scratchLocal);
+    return Math3D.multiplyInto(this.toMatrix(), this._scratchLocal, new Float32Array(16));
   }
 }
 

@@ -21,6 +21,8 @@ export class CollisionSystem {
     this._collidersById = new Map();
     this.walkableSurfaces = [];
     this.surfaceGrid = new Map();
+    this._interiorColliders = [];
+    this._interiorWalkables = [];
     this._importedWorldSpace = false;
 
     this._querySeen = new Set();
@@ -59,6 +61,24 @@ export class CollisionSystem {
     }
   }
 
+  _removeFromGrid(grid, item, minX, maxX, minZ, maxZ) {
+    const cs = this.cellSize;
+    const x0 = Math.floor(minX / cs);
+    const x1 = Math.floor(maxX / cs);
+    const z0 = Math.floor(minZ / cs);
+    const z1 = Math.floor(maxZ / cs);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const key = this._cellKey(cx, cz);
+        const bucket = grid.get(key);
+        if (!bucket) continue;
+        const idx = bucket.indexOf(item);
+        if (idx >= 0) bucket.splice(idx, 1);
+        if (bucket.length === 0) grid.delete(key);
+      }
+    }
+  }
+
   _queryGrid(grid, minX, maxX, minZ, maxZ, out = []) {
     out.length = 0;
     this._querySeen.clear();
@@ -90,6 +110,8 @@ export class CollisionSystem {
     this._collidersById.clear();
     this.walkableSurfaces.length = 0;
     this.surfaceGrid.clear();
+    this._interiorColliders.length = 0;
+    this._interiorWalkables.length = 0;
     this._importedWorldSpace = false;
   }
 
@@ -117,11 +139,22 @@ export class CollisionSystem {
       tags: options.tags ?? ['solid'],
       cameraBlocks: options.cameraBlocks ?? true,
       noStepUp: Boolean(options.noStepUp),
-      disabled: Boolean(options.disabled)
+      disabled: Boolean(options.disabled),
+      isInterior: Boolean(options.isInterior)
     };
     this.staticColliders.push(collider);
     if (id) this._collidersById.set(id, collider);
     this._insertIntoGrid(this.staticGrid, collider, min[0], max[0], min[2], max[2]);
+    return collider;
+  }
+
+  addInteriorStaticAABB(id, min, max, options = {}) {
+    const collider = this.addStaticAABB(id, min, max, {
+      ...options,
+      isInterior: true,
+      noStepUp: options.noStepUp ?? true
+    });
+    if (collider) this._interiorColliders.push(collider);
     return collider;
   }
 
@@ -149,11 +182,22 @@ export class CollisionSystem {
       tags: options.tags ?? ['solid'],
       cameraBlocks: options.cameraBlocks ?? true,
       noStepUp: Boolean(options.noStepUp),
-      disabled: Boolean(options.disabled)
+      disabled: Boolean(options.disabled),
+      isInterior: Boolean(options.isInterior)
     };
     this.staticColliders.push(collider);
     if (id) this._collidersById.set(id, collider);
     this._insertIntoGrid(this.staticGrid, collider, min[0], max[0], min[2], max[2]);
+    return collider;
+  }
+
+  addInteriorStaticOBB(id, center, halfExtents, rotationY = 0, options = {}) {
+    const collider = this.addStaticOBB(id, center, halfExtents, rotationY, {
+      ...options,
+      isInterior: true,
+      noStepUp: options.noStepUp ?? true
+    });
+    if (collider) this._interiorColliders.push(collider);
     return collider;
   }
 
@@ -196,11 +240,57 @@ export class CollisionSystem {
       topY,
       ramp: options.ramp ?? null, // { axis: 'x'|'z', start: number, end: number, yStart: number, yEnd: number }
       material: options.material ?? PHYSICS_MATERIALS.SIDEWALK,
-      surfaceType: options.surfaceType ?? 'sidewalk'
+      surfaceType: options.surfaceType ?? 'sidewalk',
+      isInterior: Boolean(options.isInterior)
     };
     this.walkableSurfaces.push(surface);
     this._insertIntoGrid(this.surfaceGrid, surface, minX, maxX, minZ, maxZ);
     return surface;
+  }
+
+  addInteriorWalkableSurface(id, minX, maxX, minZ, maxZ, topY, options = {}) {
+    const surface = this.addWalkableSurface(id, minX, maxX, minZ, maxZ, topY, {
+      ...options,
+      isInterior: true
+    });
+    this._interiorWalkables.push(surface);
+    return surface;
+  }
+
+  clearInterior() {
+    let removedColliders = 0;
+    let removedWalkables = 0;
+
+    for (let i = 0; i < this._interiorColliders.length; i++) {
+      const col = this._interiorColliders[i];
+      this._removeFromGrid(this.staticGrid, col, col.min[0], col.max[0], col.min[2], col.max[2]);
+      const idx = this.staticColliders.indexOf(col);
+      if (idx >= 0) this.staticColliders.splice(idx, 1);
+      if (col.id) {
+        this._staticIds.delete(col.id);
+        this._collidersById.delete(col.id);
+      }
+      removedColliders++;
+    }
+    this._interiorColliders.length = 0;
+
+    for (let i = 0; i < this._interiorWalkables.length; i++) {
+      const s = this._interiorWalkables[i];
+      this._removeFromGrid(this.surfaceGrid, s, s.minX, s.maxX, s.minZ, s.maxZ);
+      const idx = this.walkableSurfaces.indexOf(s);
+      if (idx >= 0) this.walkableSurfaces.splice(idx, 1);
+      removedWalkables++;
+    }
+    this._interiorWalkables.length = 0;
+
+    return { removedColliders, removedWalkables };
+  }
+
+  getInteriorCounts() {
+    return {
+      colliders: this._interiorColliders.length,
+      walkables: this._interiorWalkables.length
+    };
   }
 
   importWorldSpaceSolids() {

@@ -49,7 +49,9 @@ export class Villas {
         model: c.worldMatrix,
         material: c.material,
         chunk: builder.chunk,
-        lod: c.lod
+        lod: c.lod,
+        replaceOnInterior: Boolean(c.replaceOnInterior),
+        villaId: c.villaId ?? builder.id
       });
     }
 

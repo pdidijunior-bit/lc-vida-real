@@ -10,9 +10,23 @@ export class Textures {
       || gl.getExtension?.('MOZ_EXT_texture_filter_anisotropic')
       || gl.getExtension?.('WEBKIT_EXT_texture_filter_anisotropic')
       || null;
-    this._maxAniso = this._anisoExt
+    this._hardwareMaxAniso = this._anisoExt
       ? Math.min(4, gl.getParameter(this._anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1)
       : 1;
+    this._maxAniso = this._hardwareMaxAniso;
+  }
+
+  setMaxAnisotropy(limit = 4) {
+    const target = Math.max(1, Math.min(this._hardwareMaxAniso, Number(limit) || 1));
+    if (target === this._maxAniso) return;
+    this._maxAniso = target;
+    if (this._anisoExt && this.cache.size) {
+      const gl = this.gl;
+      for (const tex of this.cache.values()) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameterf(gl.TEXTURE_2D, this._anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, target);
+      }
+    }
   }
 
   getResolution(name) {
@@ -31,13 +45,19 @@ export class Textures {
     const data = img.data;
     const baseRgb = this._hexToRgb(colors[0]);
     const paletteRgb = colors.map(c => this._hexToRgb(c));
-    const totalPixels = w * h * 4;
     const br = baseRgb[0], bg = baseRgb[1], bb = baseRgb[2];
-    for (let p = 0; p < totalPixels; p += 4) {
-      data[p] = br;
-      data[p + 1] = bg;
-      data[p + 2] = bb;
-      data[p + 3] = 255;
+    if (data.buffer && data.byteLength % 4 === 0) {
+      const u32 = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+      const packed = (255 << 24) | (bb << 16) | (bg << 8) | br;
+      u32.fill(packed);
+    } else {
+      const totalPixels = w * h * 4;
+      for (let p = 0; p < totalPixels; p += 4) {
+        data[p] = br;
+        data[p + 1] = bg;
+        data[p + 2] = bb;
+        data[p + 3] = 255;
+      }
     }
 
     const alphaSpan = maxAlpha - minAlpha;

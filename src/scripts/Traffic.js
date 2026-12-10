@@ -56,8 +56,9 @@ export class Traffic {
     }
   }
 
-  update(dt) {
+  update(dt, paused = false) {
     this.elapsed = (this.elapsed + Math.max(0, dt)) % this.cycle;
+    if (paused) return;
     const nsState = this.getAxisState('NS', this.elapsed);
     const ewState = this.getAxisState('EW', this.elapsed);
 

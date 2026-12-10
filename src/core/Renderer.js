@@ -5,19 +5,44 @@ export class Renderer {
     this.lineProgram = this._createLineProgram();
     this.fallbackTexture = this._createFallbackTexture();
     this.buffers = new Map();
+    this._bufferLastUsed = new Map();
+    this._frameCounter = 0;
+    this._evictedBufferCount = 0;
     this._dynamicVbo = gl.createBuffer();
     this._dynamicScratch = new Float32Array(16384);
     this._lineVbo = gl.createBuffer();
     this.batches = null;
+    this._lastObjectsRef = null;
+    this._interiorBatches = null;
+    this._interiorBuffers = new Map();
+    this._hiddenVillaId = null;
+    this._sectorMaskOverrides = new Map();
+    this._sectorOverrideBuffers = new Map();
+    this.interiorOcclusion = {
+      enabled: false,
+      minX: 0,
+      maxX: 0,
+      minZ: 0,
+      maxZ: 0,
+      exteriorHorizon: 24,
+      maxRadius: 150
+    };
     this.boostConfig = {
       enabled: true,
+      deviceProfile: 'desktop',
       sectorSize: 320,
+      maxWorldSectorDistance: 1380,
+      detailDistance: 230,
+      mediumDistance: 680,
+      normalCutoff: 55.0,
+      evictAfterFrames: 180,
       preserveVisualQuality: true
     };
     this._boostStats = {
       totalWorldSectors: 0,
       visibleWorldSectors: 0,
-      culledWorldSectors: 0
+      culledWorldSectors: 0,
+      occlusionCulledBatches: 0
     };
     this._frustumPlanes = Array.from({ length: 6 }, () => new Float32Array(4));
     this._transparentScratch = [];
@@ -32,8 +57,11 @@ export class Renderer {
       visibleBatches: 0,
       frustumCulledBatches: 0,
       lodCulledBatches: 0,
+      occlusionCulledBatches: 0,
       totalBatches: 0,
+      totalGeometryBytes: 0,
       gpuBufferBytes: 0,
+      evictedBuffers: 0,
       renderMs: 0
     };
     this.lighting = {
@@ -136,6 +164,7 @@ export class Renderer {
       uniform sampler2D uNormalMap;
       uniform float uUseNormalMap;
       uniform vec2 uUVScale;
+      uniform float uNormalCutoff;
       uniform float uHeadlightActive;
       uniform vec3 uHeadlightPosL;
       uniform vec3 uHeadlightPosR;
@@ -185,7 +214,7 @@ export class Renderer {
           vec3 tangent = normalize(cross(refUp, n));
           vec3 bitangent = cross(n, tangent);
           n = normalize(n + (tangent * mapN.x + bitangent * mapN.y) * uNormalScale);
-        } else if (uUseTexture > 0.5 && uNormalScale > 0.01 && dist < 55.0) {
+        } else if (uUseTexture > 0.5 && uNormalScale > 0.01 && dist < uNormalCutoff) {
           float eps = 0.0025;
           float hC = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
           float hX = dot(texture2D(uTexture, uv + vec2(eps, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
@@ -302,6 +331,7 @@ export class Renderer {
       normalMap: gl.getUniformLocation(p, 'uNormalMap'),
       useNormalMap: gl.getUniformLocation(p, 'uUseNormalMap'),
       uvScale: gl.getUniformLocation(p, 'uUVScale'),
+      normalCutoff: gl.getUniformLocation(p, 'uNormalCutoff'),
       headlightActive: gl.getUniformLocation(p, 'uHeadlightActive'),
       headlightPosL: gl.getUniformLocation(p, 'uHeadlightPosL'),
       headlightPosR: gl.getUniformLocation(p, 'uHeadlightPosR'),
@@ -379,8 +409,24 @@ export class Renderer {
     const prevEnabled = this.boostConfig.enabled;
     const prevSector = this.boostConfig.sectorSize;
     if (typeof options.enabled === 'boolean') this.boostConfig.enabled = options.enabled;
+    if (typeof options.deviceProfile === 'string') this.boostConfig.deviceProfile = options.deviceProfile;
     if (Number.isFinite(options.sectorSize) && options.sectorSize >= 64) {
       this.boostConfig.sectorSize = options.sectorSize;
+    }
+    if (Number.isFinite(options.maxWorldSectorDistance) && options.maxWorldSectorDistance >= 120) {
+      this.boostConfig.maxWorldSectorDistance = options.maxWorldSectorDistance;
+    }
+    if (Number.isFinite(options.detailDistance) && options.detailDistance >= 60) {
+      this.boostConfig.detailDistance = options.detailDistance;
+    }
+    if (Number.isFinite(options.mediumDistance) && options.mediumDistance >= 120) {
+      this.boostConfig.mediumDistance = options.mediumDistance;
+    }
+    if (Number.isFinite(options.normalCutoff) && options.normalCutoff >= 15) {
+      this.boostConfig.normalCutoff = options.normalCutoff;
+    }
+    if (Number.isFinite(options.evictAfterFrames) && options.evictAfterFrames >= 2) {
+      this.boostConfig.evictAfterFrames = Math.floor(options.evictAfterFrames);
     }
     this.boostConfig.preserveVisualQuality = true;
     if (this.batches && (prevEnabled !== this.boostConfig.enabled || prevSector !== this.boostConfig.sectorSize)) {
@@ -388,33 +434,167 @@ export class Renderer {
     }
   }
 
+  setInteriorOcclusion(config = null) {
+    if (!config || !config.enabled) {
+      this.interiorOcclusion.enabled = false;
+      return;
+    }
+    this.interiorOcclusion.enabled = true;
+    this.interiorOcclusion.minX = Number.isFinite(config.minX) ? config.minX : -32;
+    this.interiorOcclusion.maxX = Number.isFinite(config.maxX) ? config.maxX : 32;
+    this.interiorOcclusion.minZ = Number.isFinite(config.minZ) ? config.minZ : -32;
+    this.interiorOcclusion.maxZ = Number.isFinite(config.maxZ) ? config.maxZ : 32;
+    this.interiorOcclusion.exteriorHorizon = Number.isFinite(config.exteriorHorizon) ? config.exteriorHorizon : 24;
+    this.interiorOcclusion.maxRadius = Number.isFinite(config.maxRadius) ? config.maxRadius : 150;
+  }
+
+  setInteriorStaticBatches(objects) {
+    this.clearInteriorStaticBatches();
+    if (!objects || !objects.length) return;
+    const built = this._compileStaticBatches(objects, { groupByWorldSector: false, defaultChunk: 'interior_static' });
+    this._interiorBatches = built.batches;
+    for (let i = 0; i < this._interiorBatches.length; i++) {
+      const b = this._interiorBatches[i];
+      b.isInteriorStatic = true;
+      const buf = this.gl.createBuffer();
+      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, buf);
+      this.gl.bufferData(this.gl.ARRAY_BUFFER, b.data, this.gl.STATIC_DRAW);
+      this._interiorBuffers.set(b.data, buf);
+    }
+  }
+
+  clearInteriorStaticBatches() {
+    for (const buf of this._interiorBuffers.values()) {
+      this.gl.deleteBuffer(buf);
+    }
+    this._interiorBuffers.clear();
+    this._interiorBatches = null;
+  }
+
+  _clearSectorOverrides() {
+    for (const buf of this._sectorOverrideBuffers.values()) {
+      this.gl.deleteBuffer(buf);
+    }
+    this._sectorOverrideBuffers.clear();
+    this._sectorMaskOverrides.clear();
+  }
+
+  setHiddenVillaForInterior(villaId = null, objects = null) {
+    const normalized = villaId || null;
+    if (normalized === this._hiddenVillaId && (normalized === null || this._sectorMaskOverrides.size > 0)) {
+      return;
+    }
+    this._clearSectorOverrides();
+    this._hiddenVillaId = normalized;
+    const source = objects ?? this._lastObjectsRef;
+    if (!normalized || !source || !source.length) return;
+    this._rebuildSectorOverridesForVilla(normalized, source);
+  }
+
+  _isInteriorChunk(chunk) {
+    return chunk === 'interior_static' || (typeof chunk === 'string' && chunk.startsWith('interior_'));
+  }
+
+  _rebuildSectorOverridesForVilla(villaId, objects) {
+    this._clearSectorOverrides();
+    if (!villaId || !objects || !objects.length) return;
+    const boostEnabled = this.boostConfig.enabled;
+    const sectorSize = this.boostConfig.sectorSize;
+    const affectedChunks = new Set();
+
+    for (let i = 0; i < objects.length; i++) {
+      const obj = objects[i];
+      if (!obj.replaceOnInterior || obj.villaId !== villaId) continue;
+      let chunk = obj.chunk ?? 'world';
+      if (boostEnabled && !this._isInteriorChunk(chunk)) {
+        const m = obj.model;
+        chunk = `world_${Math.floor((m ? m[12] : 0) / sectorSize)}_${Math.floor((m ? m[14] : 0) / sectorSize)}`;
+      }
+      affectedChunks.add(chunk);
+    }
+    if (!affectedChunks.size) return;
+
+    const filteredByChunk = new Map();
+    for (const ch of affectedChunks) filteredByChunk.set(ch, []);
+
+    for (let i = 0; i < objects.length; i++) {
+      const obj = objects[i];
+      let chunk = obj.chunk ?? 'world';
+      let isWorldSector = false;
+      if (boostEnabled && !this._isInteriorChunk(chunk)) {
+        const m = obj.model;
+        chunk = `world_${Math.floor((m ? m[12] : 0) / sectorSize)}_${Math.floor((m ? m[14] : 0) / sectorSize)}`;
+        isWorldSector = true;
+      }
+      if (!affectedChunks.has(chunk)) continue;
+      if (obj.replaceOnInterior && obj.villaId === villaId) continue;
+      filteredByChunk.get(chunk).push({ obj, isWorldSector });
+    }
+
+    for (const [chunk, list] of filteredByChunk) {
+      const chunkObjs = list.map(entry => entry.obj);
+      const compiled = this._compileStaticBatches(chunkObjs, {
+        groupByWorldSector: false,
+        defaultChunk: chunk,
+        forceWorldSector: list[0]?.isWorldSector ?? false
+      });
+      for (let i = 0; i < compiled.batches.length; i++) {
+        const b = compiled.batches[i];
+        const buf = this.gl.createBuffer();
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, buf);
+        this.gl.bufferData(this.gl.ARRAY_BUFFER, b.data, this.gl.STATIC_DRAW);
+        this._sectorOverrideBuffers.set(b.data, buf);
+      }
+      this._sectorMaskOverrides.set(chunk, compiled.batches);
+    }
+  }
+
   getBoostStats() {
     return {
       enabled: this.boostConfig.enabled,
+      deviceProfile: this.boostConfig.deviceProfile,
       preserveVisualQuality: this.boostConfig.preserveVisualQuality,
       sectorSize: this.boostConfig.sectorSize,
+      maxWorldSectorDistance: this.boostConfig.maxWorldSectorDistance,
       totalWorldSectors: this._boostStats.totalWorldSectors,
       visibleWorldSectors: this._boostStats.visibleWorldSectors,
-      culledWorldSectors: this._boostStats.culledWorldSectors
+      culledWorldSectors: this._boostStats.culledWorldSectors,
+      occlusionCulledBatches: this._boostStats.occlusionCulledBatches,
+      interiorOcclusionEnabled: this.interiorOcclusion.enabled,
+      interiorStaticBatches: this._interiorBatches?.length ?? 0,
+      activeGpuBuffers: this.buffers.size + this._interiorBuffers.size,
+      evictedBuffers: this._evictedBufferCount
     };
   }
 
   invalidateBatches() {
+    if (
+      !this.batches &&
+      this.buffers.size === 0 &&
+      this._bufferLastUsed.size === 0 &&
+      this._sectorMaskOverrides.size === 0 &&
+      this._sectorOverrideBuffers.size === 0
+    ) {
+      this._lastBoundMaterial = null;
+      return;
+    }
     for (const buffer of this.buffers.values()) {
       this.gl.deleteBuffer(buffer);
     }
     this.buffers.clear();
+    this._bufferLastUsed.clear();
+    this._clearSectorOverrides();
     this.batches = null;
     this._lastBoundMaterial = null;
     this.stats.gpuBufferBytes = 0;
   }
 
-  _buildBatches(objects) {
+  _prepareStaticGroups(objects, { groupByWorldSector = true, defaultChunk = 'world', forceWorldSector = false } = {}) {
     const groups = new Map();
     const matIds = new Map();
     const worldSectors = new Set();
     let nextMatId = 1;
-    const boostEnabled = this.boostConfig.enabled;
+    const boostEnabled = groupByWorldSector && this.boostConfig.enabled;
     const sectorSize = this.boostConfig.sectorSize;
 
     for (let o = 0; o < objects.length; o++) {
@@ -425,9 +605,9 @@ export class Renderer {
         matId = nextMatId++;
         matIds.set(mat, matId);
       }
-      let chunk = object.chunk ?? 'world';
-      let isWorldSector = false;
-      if (boostEnabled && chunk === 'world') {
+      let chunk = object.chunk ?? defaultChunk;
+      let isWorldSector = forceWorldSector;
+      if (boostEnabled && !this._isInteriorChunk(chunk)) {
         const m = object.model;
         const sx = Math.floor((m ? m[12] : 0) / sectorSize);
         const sz = Math.floor((m ? m[14] : 0) / sectorSize);
@@ -455,70 +635,34 @@ export class Renderer {
       group.totalFloats += object.geometry.length;
     }
 
-    this.batches = [];
-    let totalBytes = 0;
-    for (const group of groups.values()) {
-      const data = new Float32Array(group.totalFloats);
-      totalBytes += data.byteLength;
-      let offset = 0;
-      let minX = Infinity, minY = Infinity, minZ = Infinity;
-      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    return { groups, worldSectors };
+  }
 
-      for (let o = 0; o < group.objects.length; o++) {
-        const object = group.objects[o];
-        const src = object.geometry;
-        const m = object.model;
+  _bakeGroupBatch(group) {
+    const data = new Float32Array(group.totalFloats);
+    let offset = 0;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
-        const m0 = m[0], m1 = m[1], m2 = m[2];
-        const m4 = m[4], m5 = m[5], m6 = m[6];
-        const m8 = m[8], m9 = m[9], m10 = m[10];
-        const m12 = m[12], m13 = m[13], m14 = m[14];
+    for (let o = 0; o < group.objects.length; o++) {
+      const object = group.objects[o];
+      const src = object.geometry;
+      const m = object.model;
 
-        const isPureTranslation =
-          m0 === 1 && m5 === 1 && m10 === 1 &&
-          m1 === 0 && m2 === 0 && m4 === 0 && m6 === 0 && m8 === 0 && m9 === 0;
+      const m0 = m[0], m1 = m[1], m2 = m[2];
+      const m4 = m[4], m5 = m[5], m6 = m[6];
+      const m8 = m[8], m9 = m[9], m10 = m[10];
+      const m12 = m[12], m13 = m[13], m14 = m[14];
 
-        if (isPureTranslation) {
-          for (let i = 0; i < src.length; i += 8) {
-            const tx = src[i] + m12;
-            const ty = src[i + 1] + m13;
-            const tz = src[i + 2] + m14;
+      const isPureTranslation =
+        m0 === 1 && m5 === 1 && m10 === 1 &&
+        m1 === 0 && m2 === 0 && m4 === 0 && m6 === 0 && m8 === 0 && m9 === 0;
 
-            if (tx < minX) minX = tx;
-            if (ty < minY) minY = ty;
-            if (tz < minZ) minZ = tz;
-            if (tx > maxX) maxX = tx;
-            if (ty > maxY) maxY = ty;
-            if (tz > maxZ) maxZ = tz;
-
-            data[offset++] = tx;
-            data[offset++] = ty;
-            data[offset++] = tz;
-            data[offset++] = src[i + 3];
-            data[offset++] = src[i + 4];
-            data[offset++] = src[i + 5];
-            data[offset++] = src[i + 6];
-            data[offset++] = src[i + 7];
-          }
-          continue;
-        }
-
-        const sx2 = (m0 * m0 + m1 * m1 + m2 * m2) || 1;
-        const sy2 = (m4 * m4 + m5 * m5 + m6 * m6) || 1;
-        const sz2 = (m8 * m8 + m9 * m9 + m10 * m10) || 1;
-        const unitScale = Math.abs(sx2 - 1) < 1e-4 && Math.abs(sy2 - 1) < 1e-4 && Math.abs(sz2 - 1) < 1e-4;
-
-        const n0 = m0 / sx2, n1 = m1 / sx2, n2 = m2 / sx2;
-        const n4 = m4 / sy2, n5 = m5 / sy2, n6 = m6 / sy2;
-        const n8 = m8 / sz2, n9 = m9 / sz2, n10 = m10 / sz2;
-
+      if (isPureTranslation) {
         for (let i = 0; i < src.length; i += 8) {
-          const x = src[i], y = src[i + 1], z = src[i + 2];
-          const nx = src[i + 3], ny = src[i + 4], nz = src[i + 5];
-
-          const tx = m0 * x + m4 * y + m8 * z + m12;
-          const ty = m1 * x + m5 * y + m9 * z + m13;
-          const tz = m2 * x + m6 * y + m10 * z + m14;
+          const tx = src[i] + m12;
+          const ty = src[i + 1] + m13;
+          const tz = src[i + 2] + m14;
 
           if (tx < minX) minX = tx;
           if (ty < minY) minY = ty;
@@ -527,48 +671,136 @@ export class Renderer {
           if (ty > maxY) maxY = ty;
           if (tz > maxZ) maxZ = tz;
 
-          const vx = n0 * nx + n4 * ny + n8 * nz;
-          const vy = n1 * nx + n5 * ny + n9 * nz;
-          const vz = n2 * nx + n6 * ny + n10 * nz;
-
           data[offset++] = tx;
           data[offset++] = ty;
           data[offset++] = tz;
-          if (unitScale) {
-            data[offset++] = vx;
-            data[offset++] = vy;
-            data[offset++] = vz;
-          } else {
-            const len = Math.hypot(vx, vy, vz) || 1;
-            data[offset++] = vx / len;
-            data[offset++] = vy / len;
-            data[offset++] = vz / len;
-          }
+          data[offset++] = src[i + 3];
+          data[offset++] = src[i + 4];
+          data[offset++] = src[i + 5];
           data[offset++] = src[i + 6];
           data[offset++] = src[i + 7];
         }
+        continue;
       }
 
-      this.batches.push({
-        material: group.material,
-        materialId: group.materialId,
-        chunk: group.chunk,
-        isWorldSector: group.isWorldSector,
-        lod: group.lod,
-        data,
-        count: offset / 8,
-        bounds: { minX, minY, minZ, maxX, maxY, maxZ }
-      });
+      const sx2 = (m0 * m0 + m1 * m1 + m2 * m2) || 1;
+      const sy2 = (m4 * m4 + m5 * m5 + m6 * m6) || 1;
+      const sz2 = (m8 * m8 + m9 * m9 + m10 * m10) || 1;
+      const unitScale = Math.abs(sx2 - 1) < 1e-4 && Math.abs(sy2 - 1) < 1e-4 && Math.abs(sz2 - 1) < 1e-4;
+
+      const n0 = m0 / sx2, n1 = m1 / sx2, n2 = m2 / sx2;
+      const n4 = m4 / sy2, n5 = m5 / sy2, n6 = m6 / sy2;
+      const n8 = m8 / sz2, n9 = m9 / sz2, n10 = m10 / sz2;
+
+      for (let i = 0; i < src.length; i += 8) {
+        const x = src[i], y = src[i + 1], z = src[i + 2];
+        const nx = src[i + 3], ny = src[i + 4], nz = src[i + 5];
+
+        const tx = m0 * x + m4 * y + m8 * z + m12;
+        const ty = m1 * x + m5 * y + m9 * z + m13;
+        const tz = m2 * x + m6 * y + m10 * z + m14;
+
+        if (tx < minX) minX = tx;
+        if (ty < minY) minY = ty;
+        if (tz < minZ) minZ = tz;
+        if (tx > maxX) maxX = tx;
+        if (ty > maxY) maxY = ty;
+        if (tz > maxZ) maxZ = tz;
+
+        const vx = n0 * nx + n4 * ny + n8 * nz;
+        const vy = n1 * nx + n5 * ny + n9 * nz;
+        const vz = n2 * nx + n6 * ny + n10 * nz;
+
+        data[offset++] = tx;
+        data[offset++] = ty;
+        data[offset++] = tz;
+        if (unitScale) {
+          data[offset++] = vx;
+          data[offset++] = vy;
+          data[offset++] = vz;
+        } else {
+          const len = Math.hypot(vx, vy, vz) || 1;
+          data[offset++] = vx / len;
+          data[offset++] = vy / len;
+          data[offset++] = vz / len;
+        }
+        data[offset++] = src[i + 6];
+        data[offset++] = src[i + 7];
+      }
     }
-    this.batches.sort((a, b) => {
+
+    return {
+      material: group.material,
+      materialId: group.materialId,
+      chunk: group.chunk,
+      isWorldSector: group.isWorldSector,
+      lod: group.lod,
+      data,
+      count: offset / 8,
+      bounds: { minX, minY, minZ, maxX, maxY, maxZ }
+    };
+  }
+
+  _finalizeBatches(batches) {
+    batches.sort((a, b) => {
       const ta = a.material.transparent ? 1 : 0;
       const tb = b.material.transparent ? 1 : 0;
       if (ta !== tb) return ta - tb;
       return a.materialId - b.materialId;
     });
+    return batches;
+  }
+
+  _compileStaticBatches(objects, options = {}) {
+    const { groups, worldSectors } = this._prepareStaticGroups(objects, options);
+    const batches = [];
+    let totalBytes = 0;
+    for (const group of groups.values()) {
+      const batch = this._bakeGroupBatch(group);
+      totalBytes += batch.data.byteLength;
+      batches.push(batch);
+    }
+    this._finalizeBatches(batches);
+    return { batches, totalBytes, worldSectors };
+  }
+
+  _buildBatches(objects) {
+    this._lastObjectsRef = objects;
+    const compiled = this._compileStaticBatches(objects, { groupByWorldSector: true, defaultChunk: 'world' });
+    this.batches = compiled.batches;
+    this._boostStats.totalWorldSectors = compiled.worldSectors.size;
+    this.stats.totalBatches = this.batches.length;
+    this.stats.totalGeometryBytes = compiled.totalBytes;
+    if (this._hiddenVillaId) {
+      this._rebuildSectorOverridesForVilla(this._hiddenVillaId, objects);
+    }
+  }
+
+  async buildBatchesAsync(objects, yieldFn = null) {
+    this._lastObjectsRef = objects;
+    const { groups, worldSectors } = this._prepareStaticGroups(objects, { groupByWorldSector: true, defaultChunk: 'world' });
+    if (yieldFn) await yieldFn();
+
+    const batches = [];
+    let totalBytes = 0;
+    let sliceStart = performance.now();
+    for (const group of groups.values()) {
+      const batch = this._bakeGroupBatch(group);
+      totalBytes += batch.data.byteLength;
+      batches.push(batch);
+      if (yieldFn && performance.now() - sliceStart >= 12) {
+        await yieldFn();
+        sliceStart = performance.now();
+      }
+    }
+    this._finalizeBatches(batches);
+    this.batches = batches;
     this._boostStats.totalWorldSectors = worldSectors.size;
     this.stats.totalBatches = this.batches.length;
-    this.stats.gpuBufferBytes = totalBytes;
+    this.stats.totalGeometryBytes = totalBytes;
+    if (this._hiddenVillaId) {
+      this._rebuildSectorOverridesForVilla(this._hiddenVillaId, objects);
+    }
   }
 
   _extractFrustum(vp) {
@@ -613,8 +845,29 @@ export class Renderer {
       this.gl.bindBuffer(this.gl.ARRAY_BUFFER, b);
       this.gl.bufferData(this.gl.ARRAY_BUFFER, data, this.gl.STATIC_DRAW);
       this.buffers.set(data, b);
+      this.stats.gpuBufferBytes += data.byteLength;
     }
+    this._bufferLastUsed.set(data, this._frameCounter);
     return this.buffers.get(data);
+  }
+
+  _evictStaleBuffers(maxFrames = this.boostConfig.evictAfterFrames) {
+    if (!this.buffers.size) return 0;
+    let evicted = 0;
+    const cutoff = this._frameCounter - Math.max(2, maxFrames);
+    for (const [data, buffer] of this.buffers) {
+      const lastFrame = this._bufferLastUsed.get(data) ?? 0;
+      if (lastFrame < cutoff) {
+        this.gl.deleteBuffer(buffer);
+        this.buffers.delete(data);
+        this._bufferLastUsed.delete(data);
+        this.stats.gpuBufferBytes = Math.max(0, this.stats.gpuBufferBytes - data.byteLength);
+        this._evictedBufferCount++;
+        evicted++;
+      }
+    }
+    this.stats.evictedBuffers = this._evictedBufferCount;
+    return evicted;
   }
 
   _isSphereInFrustum(cx, cy, cz, r, planes) {
@@ -807,6 +1060,7 @@ export class Renderer {
 
   render(objects, vp, _time = 0, cameraPos = [0, 200, 600], dynamicObjects = null, debugLines = null, vehicleObjects = null, worldDynamicObjects = null) {
     const startMs = performance.now();
+    this._lastObjectsRef = objects;
     if (!this.batches) this._buildBatches(objects);
 
     const gl = this.gl;
@@ -829,6 +1083,9 @@ export class Renderer {
     gl.uniform3fv(this.locations.fogColor, this.lighting.fogColor);
     gl.uniform1f(this.locations.fogDensity, this.lighting.fogDensity);
     gl.uniform3fv(this.locations.cameraPos, cameraPos);
+    if (this.locations.normalCutoff) {
+      gl.uniform1f(this.locations.normalCutoff, this.boostConfig.normalCutoff ?? 55.0);
+    }
     const hl = this.vehicleHeadlight;
     gl.uniform1f(this.locations.headlightActive, hl.active ? 1.0 : 0.0);
     if (hl.active) {
@@ -842,10 +1099,22 @@ export class Renderer {
       gl.uniform1f(this.locations.headlightCosOuter, hl.cosOuter);
     }
 
+    this._frameCounter++;
     const planes = this._extractFrustum(vp);
-    // 3-tier architectural LOD: primary (always), medium (<=680m), detail (<=230m)
-    const mediumDistSq = 680 * 680;
-    const detailDistSq = 230 * 230;
+    const occ = this.interiorOcclusion;
+    const occActive = Boolean(occ.enabled);
+    const occMinX = occ.minX - occ.exteriorHorizon;
+    const occMaxX = occ.maxX + occ.exteriorHorizon;
+    const occMinZ = occ.minZ - occ.exteriorHorizon;
+    const occMaxZ = occ.maxZ + occ.exteriorHorizon;
+    const effectiveMaxDist = occActive
+      ? Math.min(this.boostConfig.maxWorldSectorDistance, occ.maxRadius)
+      : this.boostConfig.maxWorldSectorDistance;
+    const maxSectorDistSq = this.boostConfig.enabled ? effectiveMaxDist * effectiveMaxDist : Infinity;
+    const medDist = this.boostConfig.mediumDistance ?? 680;
+    const detDist = this.boostConfig.detailDistance ?? 230;
+    const mediumDistSq = medDist * medDist;
+    const detailDistSq = detDist * detDist;
     const transparent = this._transparentScratch;
     transparent.length = 0;
     const dynTransparent = this._dynTransparentGroups;
@@ -855,33 +1124,75 @@ export class Renderer {
     let triangles = 0;
     let frustumCulled = 0;
     let lodCulled = 0;
+    let occlusionCulled = 0;
     let visibleBatches = 0;
     let visibleWorldBatches = 0;
     let culledWorldBatches = 0;
 
-    for (let i = 0; i < this.batches.length; i++) {
-      const batch = this.batches[i];
+    const processStaticBatch = (batch, vboOverride = null) => {
       if (!this._isBoxInFrustum(batch.bounds, planes)) {
         frustumCulled++;
         if (batch.isWorldSector) culledWorldBatches++;
-        continue;
+        return;
       }
-      if (batch.lod === 'detail' && this._distanceSqToBox(batch.bounds, cameraPos) > detailDistSq) {
-        lodCulled++;
-        continue;
+      if (occActive && !batch.isInteriorStatic) {
+        const b = batch.bounds;
+        const outsideEnvelope = b.maxX < occMinX || b.minX > occMaxX || b.maxZ < occMinZ || b.minZ > occMaxZ;
+        if (outsideEnvelope) {
+          occlusionCulled++;
+          if (batch.isWorldSector) culledWorldBatches++;
+          return;
+        }
       }
-      if (batch.lod === 'medium' && this._distanceSqToBox(batch.bounds, cameraPos) > mediumDistSq) {
-        lodCulled++;
-        continue;
+      if (batch.isWorldSector && maxSectorDistSq < Infinity) {
+        if (this._distanceSqToBox(batch.bounds, cameraPos) > maxSectorDistSq) {
+          lodCulled++;
+          culledWorldBatches++;
+          return;
+        }
+      }
+      if (!batch.isInteriorStatic) {
+        if (batch.lod === 'detail' && this._distanceSqToBox(batch.bounds, cameraPos) > detailDistSq) {
+          lodCulled++;
+          return;
+        }
+        if (batch.lod === 'medium' && this._distanceSqToBox(batch.bounds, cameraPos) > mediumDistSq) {
+          lodCulled++;
+          return;
+        }
       }
       visibleBatches++;
       if (batch.isWorldSector) visibleWorldBatches++;
       if (batch.material.transparent) {
+        batch._vboOverride = vboOverride;
         transparent.push(batch);
       } else {
-        this._draw(batch);
+        this._draw(batch, vboOverride);
         drawCalls++;
         triangles += batch.count / 3;
+      }
+    };
+
+    const hasOverrides = this._sectorMaskOverrides.size > 0;
+    for (let i = 0; i < this.batches.length; i++) {
+      const batch = this.batches[i];
+      if (hasOverrides && this._sectorMaskOverrides.has(batch.chunk)) continue;
+      processStaticBatch(batch);
+    }
+
+    if (hasOverrides) {
+      for (const overrideBatches of this._sectorMaskOverrides.values()) {
+        for (let i = 0; i < overrideBatches.length; i++) {
+          const b = overrideBatches[i];
+          processStaticBatch(b, this._sectorOverrideBuffers.get(b.data) ?? null);
+        }
+      }
+    }
+
+    if (this._interiorBatches && this._interiorBatches.length) {
+      for (let i = 0; i < this._interiorBatches.length; i++) {
+        const b = this._interiorBatches[i];
+        processStaticBatch(b, this._interiorBuffers.get(b.data) ?? null);
       }
     }
 
@@ -908,9 +1219,10 @@ export class Renderer {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       for (let i = 0; i < transparent.length; i++) {
-        this._draw(transparent[i]);
+        const tb = transparent[i];
+        this._draw(tb, tb._vboOverride ?? null);
         drawCalls++;
-        triangles += transparent[i].count / 3;
+        triangles += tb.count / 3;
       }
       for (let i = 0; i < dynTransparent.length; i++) {
         const tris = this._drawDynamicGroup(dynTransparent[i]);
@@ -928,13 +1240,17 @@ export class Renderer {
       this._lastBoundMaterial = null;
     }
 
+    this._evictStaleBuffers(this.boostConfig.evictAfterFrames);
+
     this._boostStats.visibleWorldSectors = visibleWorldBatches;
     this._boostStats.culledWorldSectors = culledWorldBatches;
+    this._boostStats.occlusionCulledBatches = occlusionCulled;
     this.stats.drawCalls = drawCalls;
     this.stats.triangles = Math.round(triangles);
     this.stats.visibleBatches = visibleBatches;
     this.stats.frustumCulledBatches = frustumCulled;
     this.stats.lodCulledBatches = lodCulled;
+    this.stats.occlusionCulledBatches = occlusionCulled;
     this.stats.renderMs = Number((performance.now() - startMs).toFixed(2));
   }
 
@@ -972,9 +1288,9 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  _draw(batch) {
+  _draw(batch, vboOverride = null) {
     const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this._buffer(batch.data));
+    gl.bindBuffer(gl.ARRAY_BUFFER, vboOverride ?? this._buffer(batch.data));
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
     gl.enableVertexAttribArray(1);
@@ -988,6 +1304,8 @@ export class Renderer {
   }
 
   dispose() {
+    this.clearInteriorStaticBatches();
+    this._clearSectorOverrides();
     for (const buffer of this.buffers.values()) {
       this.gl.deleteBuffer(buffer);
     }
@@ -997,6 +1315,8 @@ export class Renderer {
     if (this.lineProgram) this.gl.deleteProgram(this.lineProgram);
     this.gl.deleteProgram(this.program);
     this.buffers.clear();
+    this._bufferLastUsed.clear();
     this.batches = null;
+    this.stats.gpuBufferBytes = 0;
   }
 }

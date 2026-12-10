@@ -260,9 +260,149 @@ test('LC Ultra Boost caches material uniforms and optimizes full TalatonaVilaNob
     const avgStepMs = elapsedMs / 120;
     assert.ok(avgStepMs < 20, `Headless step time should stay fast under Ultra Boost (got ${avgStepMs.toFixed(2)}ms/step)`);
     assert.equal(UltraBoost.getMetrics(mockEngine, scene).preserveVisualQuality, true);
+
+    // Verify adaptive tablet_mobile vs desktop device profiles preserve visual quality without blurring textures
+    const tabletProfile = UltraBoost.detectDeviceProfile({
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; Galaxy Tab S8) AppleWebKit/537.36',
+      maxTouchPoints: 5,
+      deviceMemory: 4,
+      width: 1180
+    });
+    const desktopProfile = UltraBoost.detectDeviceProfile({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      maxTouchPoints: 0,
+      deviceMemory: 16,
+      hardwareConcurrency: 12,
+      width: 1920
+    });
+    assert.equal(tabletProfile.profile, 'tablet_mobile');
+    assert.equal(desktopProfile.profile, 'desktop');
+    assert.ok(tabletProfile.maxPixelRatio < desktopProfile.maxPixelRatio);
+    assert.ok(tabletProfile.maxWorldSectorDistance < desktopProfile.maxWorldSectorDistance);
+    assert.equal(tabletProfile.preserveVisualQuality, true);
+
+    // Textures stay crisp at 256x256 regardless of tablet profile
+    UltraBoost.apply(mockEngine, scene, { env: { profile: 'tablet_mobile' } });
+    const texStats = scene.materials.textures.getStats();
+    assert.ok(texStats.texturesLoaded >= 6);
+    assert.deepEqual(scene.materials.textures.getResolution('wall'), { w: 256, h: 256 });
+
+    // Static interior VBO batching & city occlusion culling when entering an interior
+    worldRenderer.setInteriorStaticBatches([
+      { geometry: geom, material: sharedMat, model: Math3D.compose([0, 1, 0], [0, 0, 0], [4, 2, 4]) }
+    ]);
+    worldRenderer.setInteriorOcclusion({
+      enabled: true,
+      minX: -27.5,
+      maxX: 27.5,
+      minZ: -24,
+      maxZ: 24,
+      exteriorHorizon: 24,
+      maxRadius: tabletProfile.interiorOcclusionRadius
+    });
+    const occProj = Math3D.perspective((44 * Math.PI) / 180, 1280 / 720, 0.18, 4600);
+    const occView = Math3D.lookAt([0, 2, -6], [0, 2, 4]);
+    worldRenderer.render(mockEngine.objects, Math3D.multiply(occProj, occView), 0, [0, 2, -6]);
+    const occStats = worldRenderer.getBoostStats();
+    assert.equal(occStats.interiorOcclusionEnabled, true);
+    assert.ok(occStats.interiorStaticBatches >= 1);
+    assert.ok(occStats.occlusionCulledBatches >= 1, `Expected exterior sectors occluded from inside interior, got ${occStats.occlusionCulledBatches}`);
+    worldRenderer.clearInteriorStaticObjects?.();
+    worldRenderer.clearInteriorStaticBatches?.();
   } finally {
     scene?.dispose();
     worldRenderer.dispose();
     cleanupDom();
   }
 });
+
+test('Math3D.compose matches T*Ry*Rx*Rz*S and Renderer spatially partitions villas/facilities + software profile + buildBatchesAsync', async () => {
+  // 1. Verify Math3D.compose equivalence with T * Ry * Rx * Rz * S
+  for (const [pos, rot, scl] of [
+    [[12, -3, 45], [0, 0, 0], [2, 3, 4]],
+    [[-100, 4.5, 220], [0.37, -1.25, 0.84], [1.5, 0.75, 2.2]],
+    [[0, 0, 0], [Math.PI * 0.5, Math.PI * 0.25, -Math.PI * 0.3], [3, 3, 3]]
+  ]) {
+    const fast = Math3D.compose(pos, rot, scl);
+    const slow = Math3D.multiply(
+      Math3D.translation(pos[0], pos[1], pos[2]),
+      Math3D.multiply(
+        Math3D.rotationY(rot[1]),
+        Math3D.multiply(
+          Math3D.rotationX(rot[0]),
+          Math3D.multiply(Math3D.rotationZ(rot[2]), Math3D.scale(scl[0], scl[1], scl[2]))
+        )
+      )
+    );
+    for (let i = 0; i < 16; i++) {
+      assert.ok(Math.abs(fast[i] - slow[i]) < 1e-5, `Matrix index ${i} mismatch: ${fast[i]} vs ${slow[i]}`);
+    }
+  }
+
+  // 2. Verify all villa chunks (Q01..Q20), WEST_EXPANSION, and facilities are partitioned into spatial world sectors
+  const cleanupDom = installHeadlessDomStub();
+  const gl = createCountingMockGL();
+  const renderer = new Renderer(gl);
+  const geom = new Geometry().cube();
+  const mat = makeMaterial([0.8, 0.8, 0.8]);
+
+  const sampleObjects = [];
+  for (let i = 0; i < 8; i++) {
+    sampleObjects.push({
+      geometry: geom,
+      material: mat,
+      model: Math3D.compose([i * 250 - 900, 1, 0], [0, 0, 0], [2, 2, 2]),
+      chunk: `Q0${i + 1}`
+    });
+  }
+  sampleObjects.push({
+    geometry: geom,
+    material: mat,
+    model: Math3D.compose([-1420, 1, 100], [0, 0, 0], [2, 2, 2]),
+    chunk: 'WEST_EXPANSION'
+  });
+  sampleObjects.push({
+    geometry: geom,
+    material: mat,
+    model: Math3D.compose([1100, 1, 300], [0, 0, 0], [2, 2, 2]),
+    chunk: 'NORTH_CENTER'
+  });
+
+  const softProfile = UltraBoost.detectDeviceProfile({ isSoftwareRenderer: true });
+  assert.equal(softProfile.profile, 'software');
+  assert.equal(softProfile.preserveVisualQuality, true);
+  assert.ok(softProfile.maxWorldSectorDistance < 450);
+
+  renderer.configureBoost({
+    enabled: true,
+    deviceProfile: softProfile.profile,
+    sectorSize: softProfile.sectorSize,
+    maxWorldSectorDistance: softProfile.maxWorldSectorDistance,
+    detailDistance: softProfile.detailDistance,
+    mediumDistance: softProfile.mediumDistance,
+    normalCutoff: softProfile.normalCutoff
+  });
+
+  let yields = 0;
+  await renderer.buildBatchesAsync(sampleObjects, async () => { yields++; });
+  assert.ok(yields >= 1);
+  assert.ok(renderer.batches.every(b => b.isWorldSector === true && b.chunk.startsWith('world_')));
+
+  const proj = Math3D.perspective((44 * Math.PI) / 180, 1280 / 720, 0.18, 4600);
+  const view = Math3D.lookAt([-900, 4, 25], [-900, 1, 0]);
+  renderer.render(sampleObjects, Math3D.multiply(proj, view), 0, [-900, 4, 25]);
+  const stats = renderer.getBoostStats();
+  assert.ok(stats.culledWorldSectors >= 7, `Expected distant villa/facility chunks to be sector-culled, got ${stats.culledWorldSectors}`);
+
+  // 3. Verify sync _buildBatches and buildBatchesAsync produce identical batch counts & vertex totals
+  const syncCount = renderer.batches.length;
+  const syncFloats = renderer.batches.reduce((s, b) => s + b.data.length, 0);
+  renderer.invalidateBatches();
+  renderer._buildBatches(sampleObjects);
+  assert.equal(renderer.batches.length, syncCount);
+  assert.equal(renderer.batches.reduce((s, b) => s + b.data.length, 0), syncFloats);
+
+  renderer.dispose();
+  cleanupDom();
+});
+

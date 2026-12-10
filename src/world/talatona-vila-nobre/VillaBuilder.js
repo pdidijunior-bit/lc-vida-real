@@ -20,6 +20,7 @@ export class VillaBuilder {
     this.id = options.id ?? 'V000';
     this.components = [];
     this.mailbox = null;
+    this._replaceOnInteriorTag = false;
   }
 
   addComponent(component, localPosition = [0, 0, 0]) {
@@ -44,24 +45,26 @@ export class VillaBuilder {
         material,
         localRotation: options.rotation ?? [0, 0, 0],
         localScale: [size[0] / 2, size[1] / 2, size[2] / 2],
-        lod: options.lod ?? 'primary'
+        lod: options.lod ?? 'primary',
+        replaceOnInterior: Boolean(options.replaceOnInterior || this._replaceOnInteriorTag),
+        villaId: this.id
       },
       center
     );
   }
 
-  _wallX(group, x0, x1, y0, y1, z, thickness, material) {
+  _wallX(group, x0, x1, y0, y1, z, thickness, material, options = {}) {
     const w = x1 - x0;
     const h = y1 - y0;
     if (w <= 0.02 || h <= 0.02) return;
-    this._box(group, [(x0 + x1) / 2, (y0 + y1) / 2, z], [w, h, thickness], material);
+    this._box(group, [(x0 + x1) / 2, (y0 + y1) / 2, z], [w, h, thickness], material, options);
   }
 
-  _wallZ(group, z0, z1, y0, y1, x, thickness, material) {
+  _wallZ(group, z0, z1, y0, y1, x, thickness, material, options = {}) {
     const d = z1 - z0;
     const h = y1 - y0;
     if (d <= 0.02 || h <= 0.02) return;
-    this._box(group, [x, (y0 + y1) / 2, (z0 + z1) / 2], [thickness, h, d], material);
+    this._box(group, [x, (y0 + y1) / 2, (z0 + z1) / 2], [thickness, h, d], material, options);
   }
 
   _segmentedWallX(group, xStart, xEnd, yBottom, yTop, z, thickness, material, openings = []) {
@@ -179,6 +182,7 @@ export class VillaBuilder {
     this._box('ExteriorFinishes', [-2.34, 0.09, -14.50], [0.12, 0.22, 0.64], m.stone, { lod: 'detail' });
 
     // Grounded Rear Veranda Terrace & Garden Steps (X: -12.80..+3.20, Z: 15.05..18.20, Y = 0..0.24)
+    this._replaceOnInteriorTag = true;
     this._box('Foundation', [-4.80, 0.065, 16.69], [16.10, 0.17, 3.02], m.concrete);
     this._box('Foundation', [-4.80, 0.195, 16.625], [15.76, 0.09, 3.15], m.paving);
     this._box('ExteriorFinishes', [-12.74, 0.195, 16.625], [0.12, 0.09, 3.15], m.stone, { lod: 'medium' });
@@ -189,6 +193,7 @@ export class VillaBuilder {
     this._box('ExteriorFinishes', [-4.80, 0.0275, 21.11], [12.24, 0.095, 0.12], m.curb, { lod: 'medium' });
     this._box('ExteriorFinishes', [-10.86, 0.0275, 19.65], [0.12, 0.095, 2.80], m.curb, { lod: 'medium' });
     this._box('ExteriorFinishes', [1.26, 0.0275, 19.65], [0.12, 0.095, 2.80], m.curb, { lod: 'medium' });
+    this._replaceOnInteriorTag = false;
 
     // 2. GROUND FLOOR STRUCTURE, VISIBLE INTERIOR DEPTH & WALLS (Y = 0.24 .. 4.34)
     for (const cx of [xL + 0.22, -7.2, -1.6, 4.4, xR - 0.22]) {
@@ -200,8 +205,8 @@ export class VillaBuilder {
 
     // Interior structural floor & recessed dark neutral partition wall (prevents yellow light bleed)
     const interiorNeutral = m.residentialInteriorWarm ?? m.graphite;
-    this._box('GroundFloor', [-4.2, yG0 + 0.014, -5.0], [18.0, 0.028, 10.5], m.porcelain, { lod: 'detail' });
-    this._box('GroundFloor', [-4.4, yG0 + 2.05, -3.5], [22.0, 3.80, 0.24], interiorNeutral, { lod: 'detail' });
+    this._box('GroundFloor', [-4.2, yG0 + 0.014, -5.0], [18.0, 0.028, 10.5], m.porcelain, { lod: 'detail', replaceOnInterior: true });
+    this._box('GroundFloor', [-4.4, yG0 + 2.05, -3.5], [22.0, 3.80, 0.24], interiorNeutral, { lod: 'detail', replaceOnInterior: true });
 
     // Front ground facade (Z = -11) with open windows, social portal door, and garage opening
     const frontOpeningsG = [
@@ -217,6 +222,7 @@ export class VillaBuilder {
 
     // Modular Architectural Residential Social Door (recovered luxury proportions + separated profile)
     const doorStyle = lotNumber % 3 === 0 ? 'pivot_luxury' : lotNumber % 2 === 0 ? 'residential_classic' : 'double_door';
+    this._replaceOnInteriorTag = true;
     DoorBuilder.buildDoor(this, {
       category: 'residential',
       group: 'Doors',
@@ -232,6 +238,7 @@ export class VillaBuilder {
       glassMaterial: m.residentialDarkTintGlass ?? m.smokedGlass,
       doubleLeaf: doorStyle !== 'pivot_luxury'
     });
+    this._replaceOnInteriorTag = false;
 
     // Entrance porch canopy (alpendre) + grounded support columns resting solidly on y = 0.24 veranda deck
     this._box('GroundFloor', [-4.4, yG1 - 0.30, zF - 1.35], [5.8, 0.24, 2.8], s.accent);
@@ -249,6 +256,7 @@ export class VillaBuilder {
       { x0: 6.2, x1: 10.8, y0: yG0 + 1.00, y1: yG0 + 3.20 }
     ];
     this._segmentedWallX('GroundFloor', xL, xR, yG0, yG1, zB - wt / 2, wt, s.wall, rearOpeningsG);
+    this._replaceOnInteriorTag = true;
     DoorBuilder.buildDoor(this, {
       category: 'residential',
       group: 'Doors',
@@ -277,6 +285,7 @@ export class VillaBuilder {
       geometry: this.geometry,
       glassMaterial: m.residentialDarkTintGlass ?? m.smokedGlass
     });
+    this._replaceOnInteriorTag = false;
     this._windowX(8.5, yG0 + 1.00, yG0 + 3.20, zB - wt / 2, 4.6, true, 1);
 
     // Side ground walls
@@ -293,7 +302,7 @@ export class VillaBuilder {
     this._windowZ(xR - wt / 2, yG0 + 0.90, yG0 + 3.20, 7.0, 5.0, 1);
 
     // 3. INTEGRATED GARAGE (7.8m x 7.55m) + Properly Grounded Driveway Ramp + Sectional Garage Door
-    this._box('Garage', [9.10, 0.195, -7.275], [7.80, 0.09, 7.55], m.polishedConcrete);
+    this._box('Garage', [9.10, 0.195, -7.275], [7.80, 0.09, 7.55], m.polishedConcrete, { replaceOnInterior: true });
     // Ramp smoothly rising from driveway (z = -13.40, topY = 0.06) up to garage floor (z = -11.05, topY = 0.24)
     const rampLen = 2.35;
     const rampTheta = Math.atan2(yG0 - yPaving, rampLen);
@@ -305,9 +314,10 @@ export class VillaBuilder {
     this._box('ExteriorFinishes', [5.14, 0.12, -12.225], [0.12, 0.24, rampLen], m.curb, { lod: 'medium' });
     this._box('ExteriorFinishes', [13.06, 0.12, -12.225], [0.12, 0.24, rampLen], m.curb, { lod: 'medium' });
 
-    this._wallZ('Garage', zF + wt, -3.5, yG0, yG1, 5.2, 0.30, m.concrete);
-    this._wallZ('Garage', zF + wt, -3.5, yG0, yG1, 13.0, 0.30, m.concrete);
-    this._wallX('Garage', 5.2, 13.0, yG0, yG1, -3.5, 0.30, m.concrete);
+    this._wallZ('Garage', zF + wt, -3.5, yG0, yG1, 5.2, 0.30, m.concrete, { replaceOnInterior: true });
+    this._wallZ('Garage', zF + wt, -3.5, yG0, yG1, 13.0, 0.30, m.concrete, { replaceOnInterior: true });
+    this._wallX('Garage', 5.2, 13.0, yG0, yG1, -3.5, 0.30, m.concrete, { replaceOnInterior: true });
+    this._replaceOnInteriorTag = true;
     DoorBuilder.buildGarageDoor(this, {
       category: 'residential',
       group: 'Garage',
@@ -319,12 +329,13 @@ export class VillaBuilder {
       materials: m,
       glassMaterial: m.residentialDarkTintGlass ?? m.smokedGlass
     });
+    this._replaceOnInteriorTag = false;
 
     // 4. UPPER FLOOR SLAB, CORNICE JOINT BAND & BALCONY (Y = 4.34 .. 4.74)
     const ySlabMid = yG1 + 0.20;
     const yU0 = yG1 + 0.40; // 4.74
     const yU1 = yU0 + 4.10; // 8.84
-    this._box('UpperFloor', [0, ySlabMid, 2.0], [32.6, 0.40, 26.6], m.concrete);
+    this._box('UpperFloor', [0, ySlabMid, 2.0], [32.6, 0.40, 26.6], m.concrete, { replaceOnInterior: true });
     // Crisp architectural fascia cornice band covering slab-to-wall joint
     this._box('ExteriorFinishes', [0, ySlabMid, zF - 0.18], [32.7, 0.22, 0.12], m.stone, { lod: 'medium' });
     this._box('Balcony', [-2.2, ySlabMid - 0.02, -12.45], [12.8, 0.36, 2.9], m.concrete);
@@ -358,8 +369,9 @@ export class VillaBuilder {
       { x0: 6.6, x1: 12.0, y0: yU0 + 0.80, y1: yU0 + 3.25 }
     ];
     this._segmentedWallX('UpperFloor', xUL, xUR, yU0, yU1, zUF + wt / 2, wt, s.wall, frontOpeningsU);
-    this._box('UpperFloor', [-0.4, yU0 + 2.05, -3.5], [24.0, 3.6, 0.22], interiorNeutral, { lod: 'detail' });
+    this._box('UpperFloor', [-0.4, yU0 + 2.05, -3.5], [24.0, 3.6, 0.22], interiorNeutral, { lod: 'detail', replaceOnInterior: true });
     this._windowX(-11.6, yU0 + 0.80, yU0 + 3.25, zUF + wt / 2, 4.4, true, -1);
+    this._replaceOnInteriorTag = true;
     DoorBuilder.buildDoor(this, {
       category: 'residential',
       group: 'Doors',
@@ -374,6 +386,7 @@ export class VillaBuilder {
       geometry: this.geometry,
       glassMaterial: m.residentialDarkTintGlass ?? m.smokedGlass
     });
+    this._replaceOnInteriorTag = false;
     this._windowX(2.1, yU0 + 0.80, yU0 + 3.25, zUF + wt / 2, 3.8, true, -1);
     this._windowX(9.3, yU0 + 0.80, yU0 + 3.25, zUF + wt / 2, 5.4, true, -1);
 
@@ -502,9 +515,11 @@ export class VillaBuilder {
     this._box('Exterior', [20.165, 0.01, -18.555], [14.09, 0.06, 10.31], m.grass);
     this._box('Exterior', [22.255, 0.01, 0.90], [9.91, 0.06, 28.60], m.grass2);
     // Rear lawns framing the rear terrace & patio cleanly up to rear & side walls
+    this._replaceOnInteriorTag = true;
     this._box('Exterior', [-20.005, 0.01, 19.455], [14.41, 0.06, 8.51], m.grass);
     this._box('Exterior', [15.205, 0.01, 19.455], [24.01, 0.06, 8.51], m.grass);
     this._box('Exterior', [-4.80, 0.01, 22.41], [12.00, 0.06, 2.60], m.grass2);
+    this._replaceOnInteriorTag = false;
 
     const rand = createRandom(20261205 + lotNumber * 97);
     const shrubSpots = [

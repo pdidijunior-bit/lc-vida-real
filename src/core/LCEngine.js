@@ -11,7 +11,8 @@ export class LCEngine {
       antialias: true,
       alpha: false,
       depth: true,
-      premultipliedAlpha: false
+      premultipliedAlpha: false,
+      powerPreference: 'high-performance'
     });
     if (!this.gl) throw new Error('WebGL não está disponível neste navegador.');
 
@@ -40,7 +41,7 @@ export class LCEngine {
     this.camera = null;
     this.running = false;
     this.state = 'ready';
-    this.maxPixelRatio = maxPixelRatio;
+    this.maxPixelRatio = this._isSoftwareRenderer ? Math.min(maxPixelRatio, 0.85) : maxPixelRatio;
     this.lastTime = 0;
     this._raf = 0;
     this._vpMatrix = new Float32Array(16);
@@ -137,6 +138,22 @@ export class LCEngine {
     this.debugLines = lines && lines.length ? lines : null;
   }
 
+  setInteriorStaticObjects(objects) {
+    this.renderer?.setInteriorStaticBatches?.(objects);
+  }
+
+  clearInteriorStaticObjects() {
+    this.renderer?.clearInteriorStaticBatches?.();
+  }
+
+  setInteriorOcclusion(config) {
+    this.renderer?.setInteriorOcclusion?.(config);
+  }
+
+  setHiddenVillaForInterior(villaId) {
+    this.renderer?.setHiddenVillaForInterior?.(villaId, this.objects);
+  }
+
   addSystem(system) {
     if (system && !this.systems.includes(system)) this.systems.push(system);
     return system;
@@ -147,7 +164,7 @@ export class LCEngine {
   }
 
   resize() {
-    const cap = this._isSoftwareRenderer ? Math.min(1, this.maxPixelRatio) : this.maxPixelRatio;
+    const cap = this._isSoftwareRenderer ? Math.min(0.85, this.maxPixelRatio) : this.maxPixelRatio;
     const ratio = Math.min(window.devicePixelRatio || 1, cap);
     const w = Math.max(1, Math.floor(this.canvas.clientWidth * ratio));
     const h = Math.max(1, Math.floor(this.canvas.clientHeight * ratio));
@@ -218,7 +235,7 @@ export class LCEngine {
       };
       rafId = requestAnimationFrame(attemptRender);
       // Fallback if rAF is throttled in a background iframe/tab
-      fallbackTimer = setTimeout(attemptRender, 48);
+      fallbackTimer = setTimeout(attemptRender, 16);
       timeoutTimer = setTimeout(() => {
         if (settled) return;
         settled = true;
@@ -262,6 +279,7 @@ export class LCEngine {
     window.removeEventListener('resize', this._resize);
     this.canvas.removeEventListener('webglcontextlost', this._contextLost);
     this.canvas.removeEventListener('webglcontextrestored', this._contextRestored);
+    this.renderer.clearInteriorStaticBatches?.();
     this.renderer.dispose();
     this.objects.length = 0;
     this.dynamicObjects.length = 0;

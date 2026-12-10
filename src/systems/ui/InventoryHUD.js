@@ -40,10 +40,20 @@ export class InventoryHUD {
     this.input = inputManager;
     this.onUseEffect = options.onUseEffect ?? null;
     this.onLockToggleRequest = options.onLockToggleRequest ?? null;
+    this.onPropertyKeyUse = options.onPropertyKeyUse ?? null;
     this.onBeforeModalOpen = options.onBeforeModalOpen ?? null;
 
     this.btnInventory = document.getElementById('btn-inventory');
     this.quickPocketStrip = document.getElementById('hud-quick-pockets');
+    this.quickItemBar = document.getElementById('hud-quick-item-bar');
+    this.quickItemNameEl = document.getElementById('hud-qib-name');
+    this.quickItemMetaEl = document.getElementById('hud-qib-meta');
+    this.btnQibEquip = document.getElementById('btn-qib-equip');
+    this.btnQibUse = document.getElementById('btn-qib-use');
+    this.btnQibInspect = document.getElementById('btn-qib-inspect');
+    this.btnQibDiscard = document.getElementById('btn-qib-discard');
+    this.btnQibClose = document.getElementById('btn-qib-close');
+
     this.contextBar = document.getElementById('hud-vehicle-context');
     this.contextLabel = document.getElementById('hud-vehicle-context-label');
     this.btnCtxLock = document.getElementById('btn-ctx-lock');
@@ -77,6 +87,8 @@ export class InventoryHUD {
     this.toastEl = document.getElementById('hud-toast');
 
     this._selectedItem = null; // { container: 'main'|'pocket'|'trunk', instanceId, slotIndex }
+    this._equippedInstanceId = null;
+    this._inspectedInstanceId = null;
     this._activeCategory = 'all';
     this._pendingDelete = null;
     this._dragPayload = null;
@@ -108,6 +120,7 @@ export class InventoryHUD {
 
   _bindEvents() {
     this._isolate(this.quickPocketStrip);
+    this._isolate(this.quickItemBar);
     this._isolate(this.contextBar);
     this._isolate(this.modal);
 
@@ -126,6 +139,25 @@ export class InventoryHUD {
     if (this.modal) {
       this._listen(this.modal, 'click', e => {
         if (e.target === this.modal) this.setModalOpen(false);
+      });
+    }
+
+    if (this.btnQibEquip) {
+      this._listen(this.btnQibEquip, 'click', () => this.equipSelectedItem());
+    }
+    if (this.btnQibUse) {
+      this._listen(this.btnQibUse, 'click', async () => this.useSelectedItem());
+    }
+    if (this.btnQibInspect) {
+      this._listen(this.btnQibInspect, 'click', () => this.inspectSelectedItem());
+    }
+    if (this.btnQibDiscard) {
+      this._listen(this.btnQibDiscard, 'click', () => this.requestDiscardSelectedItem());
+    }
+    if (this.btnQibClose) {
+      this._listen(this.btnQibClose, 'click', () => {
+        this._selectedItem = null;
+        this.render();
       });
     }
 
@@ -148,15 +180,17 @@ export class InventoryHUD {
       await this._executePendingDelete();
     });
 
-    this._listen(window, 'keydown', e => {
-      if (e.key === 'Escape') {
-        if (this.deleteConfirmModal && !this.deleteConfirmModal.hidden) {
-          this._closeDeleteConfirm();
-        } else if (this.modal && !this.modal.hidden) {
-          this.setModalOpen(false);
+    if (typeof window !== 'undefined') {
+      this._listen(window, 'keydown', e => {
+        if (e.key === 'Escape') {
+          if (this.deleteConfirmModal && !this.deleteConfirmModal.hidden) {
+            this._closeDeleteConfirm();
+          } else if (this.modal && !this.modal.hidden) {
+            this.setModalOpen(false);
+          }
         }
-      }
-    });
+      });
+    }
 
     this._listen(this.btnCtxLock, 'click', async () => {
       if (this.onLockToggleRequest) {
@@ -194,6 +228,133 @@ export class InventoryHUD {
     });
   }
 
+  selectItem(container, instanceId, slotIndex = null) {
+    if (!container || !instanceId) {
+      this._selectedItem = null;
+      this.render();
+      return null;
+    }
+    this._selectedItem = { container, instanceId, slotIndex };
+    this.render();
+    return this._selectedItem;
+  }
+
+  getSelectedItem() {
+    return this._findSelectedItem(this.session.snapshot);
+  }
+
+  getEquippedItemId() {
+    return this._equippedInstanceId;
+  }
+
+  selectQuickSlot(slotIndex) {
+    const snap = this.session.snapshot;
+    const slot = snap?.player?.quickPockets?.slots?.[slotIndex];
+    if (!slot?.item) {
+      this._selectedItem = null;
+      this.render();
+      return false;
+    }
+    this._selectedItem = {
+      container: 'pocket',
+      instanceId: slot.item.instanceId,
+      slotIndex: slot.index
+    };
+    this.render();
+    return true;
+  }
+
+  equipSelectedItem() {
+    const found = this._findSelectedItem(this.session.snapshot);
+    if (!found) return false;
+    const { item } = found;
+    if (this._equippedInstanceId === item.instanceId) {
+      this._equippedInstanceId = null;
+      this.showToast(`${item.name} guardado.`, 'info');
+    } else {
+      this._equippedInstanceId = item.instanceId;
+      this.showToast(`${item.name} equipado na mão.`, 'ok');
+    }
+    this.render();
+    return true;
+  }
+
+  inspectSelectedItem() {
+    const found = this._findSelectedItem(this.session.snapshot);
+    if (!found) return null;
+    const { item } = found;
+    this._inspectedInstanceId =
+      this._inspectedInstanceId === item.instanceId ? null : item.instanceId;
+    const extra = item.propertyId
+      ? ` · Propriedade: ${item.propertyId}`
+      : item.vehicleId
+        ? ` · Veículo: ${item.vehicleId}`
+        : '';
+    this.showToast(`${item.name}: ${item.description}${extra}`, 'info');
+    this.render();
+    return item;
+  }
+
+  async useSelectedItem() {
+    const found = this._findSelectedItem(this.session.snapshot);
+    if (!found) return { ok: false, reason: 'no_item_selected' };
+    const { container, item, slot } = found;
+
+    if (item.category === 'key') {
+      if (item.propertyId) {
+        if (this.onPropertyKeyUse) {
+          return await this.onPropertyKeyUse(item);
+        }
+        return { ok: false, reason: 'property_handler_missing' };
+      }
+      if (this.onLockToggleRequest) {
+        await this.onLockToggleRequest(item);
+        return { ok: true };
+      }
+      return { ok: false, reason: 'vehicle_handler_missing' };
+    }
+
+    if (container !== 'main' && container !== 'pocket') {
+      this.showToast('Mova o item do porta-malas para a mochila ou bolso antes de utilizar.', 'warn');
+      return { ok: false, reason: 'invalid_container' };
+    }
+
+    const res = await this.session.useItem({
+      source: container,
+      instanceId: item.instanceId,
+      slotIndex: slot?.index ?? null
+    });
+    if (!res.ok) {
+      this.showToast(formatSecurityReason(res.reason), 'warn');
+      return res;
+    }
+    this.onUseEffect?.(res.usedItem, res.consumed);
+    this.showToast(res.consumed ? `${item.name} utilizado.` : `${item.name} ativado.`, 'ok');
+    if (res.consumed && (item.quantity ?? 1) <= 1) {
+      if (this._equippedInstanceId === item.instanceId) this._equippedInstanceId = null;
+      this._selectedItem = null;
+    }
+    this.render();
+    return res;
+  }
+
+  requestDiscardSelectedItem() {
+    const found = this._findSelectedItem(this.session.snapshot);
+    if (!found) return false;
+    if (found.container === 'pocket' && found.slot?.locked) {
+      this.showToast('Desbloqueie o bolso rápido primeiro (🔒) para descartar.', 'warn');
+      return false;
+    }
+    this._openDeleteConfirm(found);
+    return true;
+  }
+
+  // Compatibility entry point: selecting slot 0-4 NEVER auto-consumes on single trigger;
+  // it selects the slot so the user explicitly chooses Equipar / Utilizar / Inspecionar / Descartar.
+  async triggerQuickSlot(slotIndex) {
+    return this.selectQuickSlot(slotIndex);
+  }
+
   _openDeleteConfirm(target) {
     if (!this.deleteConfirmModal) return;
     this._pendingDelete = target;
@@ -224,31 +385,11 @@ export class InventoryHUD {
     if (!res.ok) {
       this.showToast(formatSecurityReason(res.reason), 'warn');
     } else {
+      if (this._equippedInstanceId === target.item.instanceId) this._equippedInstanceId = null;
       this._selectedItem = null;
       this.showToast(`${target.item.name} eliminado.`, 'info');
+      this.render();
     }
-  }
-
-  async triggerQuickSlot(slotIndex) {
-    const snap = this.session.snapshot;
-    const slot = snap?.player?.quickPockets?.slots?.[slotIndex];
-    if (!slot?.item) return false;
-    if (slot.item.category === 'key') {
-      await this.onLockToggleRequest?.();
-      return true;
-    }
-    const res = await this.session.useItem({
-      source: 'pocket',
-      instanceId: slot.item.instanceId,
-      slotIndex: slot.index
-    });
-    if (!res.ok) {
-      this.showToast(formatSecurityReason(res.reason), 'warn');
-      return false;
-    }
-    this.onUseEffect?.(res.usedItem, res.consumed);
-    this.showToast(res.consumed ? `${slot.item.name} utilizado.` : `${slot.item.name} inspecionado.`, 'ok');
-    return true;
   }
 
   showToast(message, tone = 'info') {
@@ -364,6 +505,7 @@ export class InventoryHUD {
       this.showToast(formatSecurityReason(res.reason), 'warn');
     } else {
       this._selectedItem = { container: targetContainer, instanceId: drag.instanceId, slotIndex: targetSlotIndex };
+      this.render();
     }
   }
 
@@ -394,8 +536,9 @@ export class InventoryHUD {
   }
 
   _buildPocketSlotElement(slot, compact = false) {
+    const isEquipped = Boolean(slot.item && this._equippedInstanceId === slot.item.instanceId);
     const wrap = document.createElement('div');
-    wrap.className = `pocket-slot${slot.item ? ' occupied' : ''}${slot.locked ? ' locked' : ''}`;
+    wrap.className = `pocket-slot${slot.item ? ' occupied' : ''}${slot.locked ? ' locked' : ''}${isEquipped ? ' equipped' : ''}`;
     if (
       this._selectedItem?.container === 'pocket' &&
       this._selectedItem?.slotIndex === slot.index &&
@@ -411,6 +554,7 @@ export class InventoryHUD {
     const bodyBtn = document.createElement('button');
     bodyBtn.type = 'button';
     bodyBtn.className = 'pocket-slot-body';
+    bodyBtn.dataset.pocketIndex = String(slot.index);
     bodyBtn.title = slot.item
       ? `${slot.item.name} (${slot.item.weightKg.toFixed(2)} kg)${slot.locked ? ' · Bloqueado' : ''}`
       : `Bolso rápido ${slot.index + 1} (vazio)`;
@@ -437,20 +581,23 @@ export class InventoryHUD {
         qtySpan.textContent = `×${slot.item.quantity}`;
         bodyBtn.appendChild(qtySpan);
       }
+
+      if (isEquipped) {
+        const eqSpan = document.createElement('span');
+        eqSpan.className = 'inv-equipped-tag';
+        eqSpan.textContent = 'EQ';
+        bodyBtn.appendChild(eqSpan);
+      }
     }
 
-    bodyBtn.addEventListener('click', async () => {
-      if (!slot.item) return;
-      if (compact) {
-        await this.triggerQuickSlot(slot.index);
-      } else {
-        this._selectedItem = {
-          container: 'pocket',
-          instanceId: slot.item.instanceId,
-          slotIndex: slot.index
-        };
+    // Strict Click-to-Select: clicking any pocket slot ONLY selects & highlights it.
+    bodyBtn.addEventListener('click', () => {
+      if (!slot.item) {
+        this._selectedItem = null;
         this.render();
+        return;
       }
+      this.selectItem('pocket', slot.item.instanceId, slot.index);
     });
 
     wrap.appendChild(bodyBtn);
@@ -480,9 +627,10 @@ export class InventoryHUD {
   }
 
   _buildGridSlot(item, container, slotIndex, dimmed = false) {
+    const isEquipped = Boolean(item && this._equippedInstanceId === item.instanceId);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `inv-grid-slot${item ? ' occupied' : ''}${dimmed ? ' dimmed' : ''}`;
+    btn.className = `inv-grid-slot${item ? ' occupied' : ''}${dimmed ? ' dimmed' : ''}${isEquipped ? ' equipped' : ''}`;
     if (item && this._selectedItem?.container === container && this._selectedItem?.instanceId === item.instanceId) {
       btn.classList.add('active');
     }
@@ -515,13 +663,15 @@ export class InventoryHUD {
         btn.appendChild(qty);
       }
 
+      if (isEquipped) {
+        const eq = document.createElement('span');
+        eq.className = 'inv-equipped-tag';
+        eq.textContent = 'EQUIP.';
+        btn.appendChild(eq);
+      }
+
       btn.addEventListener('click', () => {
-        this._selectedItem = {
-          container,
-          instanceId: item.instanceId,
-          slotIndex
-        };
-        this.render();
+        this.selectItem(container, item.instanceId, slotIndex);
       });
     } else {
       btn.title = `Slot ${slotIndex + 1} (vazio)`;
@@ -548,6 +698,36 @@ export class InventoryHUD {
     return null;
   }
 
+  _renderQuickItemBar(snap) {
+    if (!this.quickItemBar) return;
+    const found = this._findSelectedItem(snap);
+    if (!found || found.container !== 'pocket') {
+      this.quickItemBar.hidden = true;
+      return;
+    }
+    const { item, slot } = found;
+    this.quickItemBar.hidden = false;
+    const isEquipped = this._equippedInstanceId === item.instanceId;
+
+    if (this.quickItemNameEl) {
+      this.quickItemNameEl.textContent = `${getItemGlyph(item)} ${item.name}${isEquipped ? ' (Equipado)' : ''}`;
+    }
+    if (this.quickItemMetaEl) {
+      this.quickItemMetaEl.textContent = `Bolso ${slot.index + 1} · ${getCategoryLabel(item.category)} · ${item.weightKg.toFixed(2)} kg`;
+    }
+    if (this.btnQibEquip) {
+      this.btnQibEquip.textContent = isEquipped ? 'Desequipar' : 'Equipar';
+    }
+    if (this.btnQibUse) {
+      this.btnQibUse.textContent = item.category === 'key'
+        ? (item.propertyId ? 'Usar na Fechadura' : 'Trancar / Destrancar')
+        : 'Utilizar';
+    }
+    if (this.btnQibDiscard) {
+      this.btnQibDiscard.disabled = Boolean(slot?.locked);
+    }
+  }
+
   _renderInspector(snap, trunkGate) {
     if (!this.inspectorEl) return;
     this.inspectorEl.replaceChildren();
@@ -556,16 +736,18 @@ export class InventoryHUD {
     if (!found) {
       const empty = document.createElement('div');
       empty.className = 'inv-inspector-empty';
-      empty.textContent = 'Selecione um item ou arraste entre slots da mochila (4×5), bolsos rápidos (1–5) e porta-malas (5×4).';
+      empty.textContent = 'Selecione um item para ver ações (Equipar, Utilizar, Inspecionar, Descartar) ou arraste entre mochila (4×5), bolsos rápidos (1–5) e porta-malas (5×4).';
       this.inspectorEl.appendChild(empty);
       return;
     }
 
     const { container, item, slot } = found;
+    const isEquipped = this._equippedInstanceId === item.instanceId;
+    const isInspected = this._inspectedInstanceId === item.instanceId;
 
     const head = document.createElement('div');
     head.className = 'inv-inspector-head';
-    head.textContent = `${getItemGlyph(item)} ${item.name}`;
+    head.textContent = `${getItemGlyph(item)} ${item.name}${isEquipped ? ' · [Equipado]' : ''}`;
     this.inspectorEl.appendChild(head);
 
     const desc = document.createElement('p');
@@ -580,38 +762,68 @@ export class InventoryHUD {
     }`;
     this.inspectorEl.appendChild(stats);
 
+    if (isInspected) {
+      const detailBox = document.createElement('div');
+      detailBox.className = 'inv-inspect-detail-box';
+      const scopeInfo = item.propertyId
+        ? `Propriedade associada: ${item.propertyId} (Código ${item.keyCode})`
+        : item.vehicleId
+          ? `Veículo associado: ${item.vehicleId} (Código ${item.keyCode})`
+          : `ID Catálogo: ${item.itemId} · Pilha máx.: ${item.maxStack}`;
+      detailBox.textContent = `Inspeção técnica: Peso unitário ${item.weightKg.toFixed(2)} kg · ${scopeInfo}`;
+      this.inspectorEl.appendChild(detailBox);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'inv-inspector-actions';
 
-    if (container === 'main' || container === 'pocket') {
-      const useBtn = document.createElement('button');
-      useBtn.type = 'button';
-      useBtn.className = 'settings-action-btn settings-action-primary';
-      useBtn.textContent = item.category === 'key'
-        ? 'Usar Chave (Trancar / Destrancar)'
-        : item.itemId === 'repair_kit'
-          ? 'Aplicar Kit de Reparo no LC200'
-          : 'Usar / Consumir';
-      useBtn.addEventListener('click', async () => {
-        if (item.category === 'key') {
-          await this.onLockToggleRequest?.();
-          return;
-        }
-        const res = await this.session.useItem({
-          source: container,
-          instanceId: item.instanceId,
-          slotIndex: slot?.index ?? null
-        });
-        if (!res.ok) {
-          this.showToast(formatSecurityReason(res.reason), 'warn');
-        } else {
-          this.onUseEffect?.(res.usedItem, res.consumed);
-          this.showToast(res.consumed ? `${item.name} utilizado.` : `${item.name} ativado.`, 'ok');
-          if (res.consumed && res.usedItem.quantity <= 1) this._selectedItem = null;
-        }
-      });
-      actions.appendChild(useBtn);
+    // Explicit 4-action grid: Equipar / Utilizar / Inspecionar / Descartar
+    const explicitGrid = document.createElement('div');
+    explicitGrid.className = 'inv-inspector-action-grid';
+
+    const equipBtn = document.createElement('button');
+    equipBtn.type = 'button';
+    equipBtn.dataset.invAction = 'equip';
+    equipBtn.className = `settings-action-btn${isEquipped ? ' active' : ''}`;
+    equipBtn.textContent = isEquipped ? 'Desequipar' : 'Equipar';
+    equipBtn.addEventListener('click', () => this.equipSelectedItem());
+    explicitGrid.appendChild(equipBtn);
+
+    const useBtn = document.createElement('button');
+    useBtn.type = 'button';
+    useBtn.dataset.invAction = 'use';
+    useBtn.className = 'settings-action-btn settings-action-primary';
+    useBtn.style.marginTop = '0';
+    useBtn.textContent = item.category === 'key'
+      ? (item.propertyId ? 'Usar na Fechadura' : 'Usar Chave SUV')
+      : item.itemId === 'repair_kit'
+        ? 'Reparar LC200'
+        : 'Utilizar';
+    useBtn.disabled = container === 'trunk';
+    useBtn.addEventListener('click', async () => this.useSelectedItem());
+    explicitGrid.appendChild(useBtn);
+
+    const inspectBtn = document.createElement('button');
+    inspectBtn.type = 'button';
+    inspectBtn.dataset.invAction = 'inspect';
+    inspectBtn.className = `settings-action-btn${isInspected ? ' active' : ''}`;
+    inspectBtn.textContent = 'Inspecionar';
+    inspectBtn.addEventListener('click', () => this.inspectSelectedItem());
+    explicitGrid.appendChild(inspectBtn);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.dataset.invAction = 'discard';
+    deleteBtn.className = 'settings-action-btn inv-danger-btn';
+    deleteBtn.textContent = 'Descartar';
+    deleteBtn.disabled = container === 'pocket' && Boolean(slot?.locked);
+    if (container === 'pocket' && slot?.locked) {
+      deleteBtn.title = 'Desbloqueie o bolso rápido primeiro (🔒)';
     }
+    deleteBtn.addEventListener('click', () => this.requestDiscardSelectedItem());
+    explicitGrid.appendChild(deleteBtn);
+
+    actions.appendChild(explicitGrid);
 
     if ((container === 'main' || container === 'trunk') && item.quantity > 1) {
       const splitRow = document.createElement('div');
@@ -733,19 +945,6 @@ export class InventoryHUD {
       actions.appendChild(toTrunkBtn);
     }
 
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'settings-action-btn inv-danger-btn';
-    deleteBtn.textContent = 'Eliminar Item';
-    deleteBtn.disabled = container === 'pocket' && Boolean(slot?.locked);
-    if (container === 'pocket' && slot?.locked) {
-      deleteBtn.title = 'Desbloqueie o bolso rápido primeiro (🔒)';
-    }
-    deleteBtn.addEventListener('click', () => {
-      this._openDeleteConfirm(found);
-    });
-    actions.appendChild(deleteBtn);
-
     this.inspectorEl.appendChild(actions);
   }
 
@@ -781,6 +980,7 @@ export class InventoryHUD {
         this.quickPocketStrip.appendChild(this._buildPocketSlotElement(slot, true));
       }
     }
+    this._renderQuickItemBar(snap);
 
     if (!this.isModalOpen()) return;
 

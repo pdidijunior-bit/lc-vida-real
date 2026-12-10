@@ -25,7 +25,16 @@ const REASON_LABELS = Object.freeze({
   invalid_item: 'Artigo inválido ou indisponível.',
   cannot_split: 'Este item ou contentor não permite divisão de pilha.',
   cannot_delete_locked: 'Slot rápido bloqueado (🔒). Desbloqueie antes de eliminar.',
-  invalid_slot_index: 'Posição de slot inválida.'
+  invalid_slot_index: 'Posição de slot inválida.',
+  wrong_property_key: 'Esta chave pertence a outra vivenda e não abre esta fechadura.',
+  unauthorized_property_access: 'Não tem permissão de acesso para esta vivenda.',
+  unauthorized_customization: 'Apenas o proprietário ou convidado autorizado pode personalizar este interior.',
+  property_locked: 'A porta da vivenda está trancada. Utilize a chave da propriedade primeiro.',
+  out_of_property_range: 'Aproxime-se da porta da vivenda para utilizar a chave.',
+  interior_not_built: 'Este interior ainda não está disponível na fase piloto.',
+  garage_bay_occupied: 'A garagem desta vivenda já está ocupada por outro veículo.',
+  garage_door_obstructed: 'Retire o veículo ou afaste-se do vão do portão da garagem.',
+  not_near_garage: 'Aproxime-se do portão da garagem desta vivenda.'
 });
 
 export function formatSecurityReason(reason) {
@@ -274,6 +283,84 @@ export class ClientGameSession {
           fromSlotIndex,
           targetSlotIndex,
           physicalContext
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  getAllCarriedItems() {
+    const snap = this.snapshot;
+    if (!snap?.player) return [];
+    const pocketItems = (snap.player.quickPockets?.slots ?? []).map(s => s.item).filter(Boolean);
+    return [...(snap.player.mainInventory?.items ?? []), ...pocketItems];
+  }
+
+  findPropertyKeyInInventory(propertyId) {
+    return this.getAllCarriedItems().find(
+      it => it.category === 'key' && it.propertyId === propertyId
+    ) ?? null;
+  }
+
+  async togglePropertyLock({ propertyId, keyInstanceId = null, distanceM = 0, forceLocked = null }) {
+    try {
+      const data = await this._requestJson('/api/property/lock-toggle', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          propertyId,
+          keyInstanceId,
+          distanceM: Number(distanceM ?? 0),
+          forceLocked
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async savePropertyCustomization({ propertyId, customization }) {
+    try {
+      const data = await this._requestJson('/api/property/customization', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          propertyId,
+          customization
+        })
+      });
+      if (data.ok && data.snapshot) {
+        this.snapshot = data.snapshot;
+        this._emit();
+      }
+      return data;
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'network_error' };
+    }
+  }
+
+  async updatePropertyPermissions({ propertyId, action = 'add', guestId, guestName, permissions }) {
+    try {
+      const data = await this._requestJson('/api/property/permissions', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: this.playerId,
+          propertyId,
+          action,
+          guestId,
+          guestName,
+          permissions
         })
       });
       if (data.ok && data.snapshot) {

@@ -25,11 +25,13 @@ export class StoreManager {
     }
   }
 
-  update(dt, playerController, modalOpen = false) {
+  update(dt, playerController, modalOpen = false, insideInterior = false) {
     const playerPos = playerController?.getFootPosition?.() ?? null;
-    this.doors.update(dt, playerPos);
-    this.npcs.update(dt, playerPos, modalOpen);
-    this.nearbyAttendant = playerPos ? this.npcs.getNearestAttendant(playerPos, 4.6) : null;
+    if (!insideInterior) {
+      this.doors.update(dt, playerPos);
+    }
+    this.npcs.update(dt, playerPos, modalOpen, insideInterior);
+    this.nearbyAttendant = !insideInterior && playerPos ? this.npcs.getNearestAttendant(playerPos, 4.6) : null;
   }
 
   getActivePrompt() {
